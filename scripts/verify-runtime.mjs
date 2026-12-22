@@ -29,7 +29,7 @@ check(pkg.exports?.['.'] === './index.js', 'missing . export')
 check(pkg.files?.includes('index.js') && pkg.files?.includes('lib'), 'files must include runtime files')
 
 const required = [
-  'index.js', 'lib/config.js', 'lib/kernel.js', 'lib/store.js', 'lib/tools.js', 'lib/util.js',
+  'index.js', 'client.js', 'lib/config.js', 'lib/kernel.js', 'lib/store.js', 'lib/tools.js', 'lib/util.js', 'lib/web-api.js',
   'mcp/cli.js', 'mcp/server.js', 'mcp/tools.js',
   'cordis.patch.yml', 'skills/memex-memory.md', 'locale/en.json', 'locale/zh.json', 'icon.svg',
   'README.md', 'INSTALL.md', 'LICENSE', 'CHANGELOG.md', 'scripts/package.mjs', 'scripts/verify-runtime.mjs',

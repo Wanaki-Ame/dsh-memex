@@ -87,7 +87,18 @@ memex_cleanup
 - 卸载/停用：在 Plugins 中禁用 `memex` 行；如需清除数据，备份后删除 `~/.dsh/memex`。
 - 不要同时运行 GA 的 scheduler/L4 进程写同一批记忆；Memex 是唯一记忆权威。
 
-## 6. MCP 适配
+## 6. 可视化记忆面板
+
+插件启用后，在任意会话的顶部标题栏（`费用明细` 等操作附近）会出现 **记忆** 按钮。点击后打开面板：
+
+- **记忆**：查看/编辑/新增/删除 L1/L2/L3/项目记忆，编辑或清空用户画像；
+- **状态**：查看记录数、预算、工作记忆、项目记忆、使用计数和最近审计；
+- 手动修改使用用户来源并写入审计；L1 预算、密钥扫描、画像长度等守卫仍然生效；
+- 面板读写 `/memex/api/*`，与 DSH 工具、MCP 服务共用同一个 `dataDir`。
+
+如果标题栏没有出现“记忆”按钮，先确认插件行已启用并刷新/重开页面；如果 `/memex/api/state` 返回 401/403，说明当前 Web 会话未通过路由鉴权，请在已登录的 DSH Web 页面中打开。
+
+## 7. MCP 适配
 
 Memex 自带一个无额外依赖的 stdio MCP 服务，入口为 `mcp/cli.js`（安装后也可使用 `memex-mcp` 命令）。它暴露 13 个工具（不包含依赖 DSH 会话事件的 `memex_distill`），与 DSH 插件共享同一数据目录。
 
@@ -117,7 +128,7 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 - MCP 进程与 DSH 插件共用本地 JSON 存储，避免同时写入同一份数据目录；
 - MCP 不提供 `memex_distill`，请使用 `memex_patch` 或 `memex_commit` 写入。
 
-## 7. 常见问题
+## 8. 常见问题
 
 ### 插件激活失败：`Cannot find package '@deepseek-ai/schemastery'`
 
@@ -141,16 +152,16 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 
 这是预期行为。子 Agent 只能读/调用 `memex_distill`；父 Agent 负责 `memex_patch`/`memex_commit`。需要放开时把 `subagentWrites` 设为 `true`，但不建议在生产中这样做。
 
-## 8. 已知限制（0.1.0）
+## 9. 已知限制（0.1.0）
 
 - 存储是单个本地 JSON 文件，不是数据库；多进程并发写未验证。
 - `memex_search` 是关键词检索，不是语义/向量检索。
 - `memex_distill` 基于显式 marker（`Rule:`/`Decision:`/`Fact:`/`Note:`/`SOP:`/`Conclusion:`），不是 LLM 总结。
-- 没有 UI；是 Host-only bundle。
+- Web 面板只在 DSH Web 会话内可用；headless/CLI 场景使用工具或 MCP。
 - `profileApproval: host` 依赖宿主审批支持；当前测试会话禁用了审批提示，因此该路径只做了 kernel 测试。
 - 真实父 Agent 的 `memex_commit` 工具调用、真实 goals/schedule/workflow 任务、session fork/replay 尚未做端到端验证。
 
-## 9. 发布/校验命令
+## 10. 发布/校验命令
 
 在插件源码目录执行：
 

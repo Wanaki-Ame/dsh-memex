@@ -25,6 +25,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **证据与守卫**：L1 `+20/5000` 预算、提纯写入需证据、密钥扫描、乐观版本、审计日志。
 - **子 Agent 安全**：子 Agent 默认可读、可提纯，但不能写长期记忆；父 Agent 审核后提交。
 - **可迁移**：支持从 GenericAgent（GA）的 memory 文件预览/导入，也支持 JSON 导出备份。
+- **可视化面板**：会话标题栏的“记忆”按钮打开面板，可查看全部记忆与状态，并手动新增、编辑、删除。
 - **MCP 适配**：内置 `memex-mcp` stdio MCP 服务，可把同一套记忆能力接入其他 MCP 客户端。
 
 ## 记忆分层
@@ -96,6 +97,17 @@ memex_metrics
 | 维护 | `memex_cleanup` | 查找重复、过期、幽灵工具引用（不自动删除） |
 | 迁移 | `memex_import` | 预览/导入 GenericAgent 记忆文件 |
 | 备份 | `memex_export` | 导出当前记录与用户画像为 JSON |
+
+## 可视化记忆面板
+
+安装后，会话顶部标题栏、`费用明细` 等操作旁会出现一个 **记忆** 按钮。点击即可打开 Memex 面板：
+
+- **记忆** tab：查看用户画像和全部记忆记录；支持新增、编辑、删除记录，以及修改/清空用户画像；
+- **状态** tab：查看 L1/L2/L3/项目数量、预算、工作记忆、项目记忆、使用计数和最近审计；
+- 所有手动修改都按用户操作记录审计；L1 预算、密钥扫描、画像长度等守卫仍然生效；
+- 数据来自本地 `~/.dsh/memex/store.json`，与 Agent 工具、MCP 服务共用同一份存储。
+
+面板通过 DSH 的会话标题栏 action 和 `shell.overlay` 渲染，不修改其他插件的 DOM。
 
 ## MCP 适配
 
@@ -200,7 +212,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 ## 兼容性与限制
 
-- Host-only bundle，无 UI；
+- Web 面板只在 DSH Web 会话内可用；headless/CLI 场景使用工具或 MCP；
 - 本地 JSON 单文件存储，不是数据库；
 - `memex_search` 是关键词检索，不是语义检索；
 - `memex_distill` 基于显式标记（`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`），不是 LLM 总结；
@@ -212,11 +224,12 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 当前版本 **0.1.0**：
 
-- 首个公开版本，Host-only bundle；
+- 首个公开版本，包含 Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；
 - 14 个记忆工具；
 - 证据守卫、审计、子 Agent 写保护；
 - GA 记忆导入与 JSON 导出；
+- 会话标题栏记忆面板，支持查看、编辑、新增、删除；
 - `memex-mcp` stdio MCP 适配。
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)。

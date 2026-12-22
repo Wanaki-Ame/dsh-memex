@@ -17,6 +17,7 @@
   "type": "module",
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./mcp": "./mcp/server.js",
     "./mcp/cli": "./mcp/cli.js",
     "./locale/*.json": "./locale/*.json",
@@ -25,6 +26,7 @@
   },
   "files": [
     "index.js",
+    "client.js",
     "lib",
     "mcp",
     "skills",
@@ -52,6 +54,11 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
     }
   },
   "peerDependencies": {

@@ -5,6 +5,7 @@ import { resolveConfig } from './lib/config.js'
 import { MemexStore } from './lib/store.js'
 import { MemexKernel } from './lib/kernel.js'
 import { createTools } from './lib/tools.js'
+import { registerWebApi } from './lib/web-api.js'
 import { clip, isChildAgent, skillNameForRecord, textOfContent } from './lib/util.js'
 
 export const name = 'memex'
@@ -43,6 +44,7 @@ export function apply(ctx, raw) {
 
   const store = new MemexStore(config, ctx.logger)
   const kernel = new MemexKernel(store, config, ctx, ctx.logger)
+  registerWebApi(ctx, { store, kernel, config, logger: ctx.logger })
 
   const skillPath = new URL('./skills/memex-memory.md', import.meta.url)
   const skillText = fs.readFileSync(skillPath, 'utf8')
