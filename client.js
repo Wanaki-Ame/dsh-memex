@@ -97,6 +97,46 @@ window.__ModuleLoader__.load({
 .memex-stat{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base);padding:10px}
 .memex-stat strong{display:block;font-size:15px;line-height:22px}
 .memex-stat span{color:var(--dsw-alias-label-secondary);font-size:11px}
+.memex-kv-list{display:flex;flex-direction:column;gap:6px}
+.memex-kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;font-size:12px;line-height:18px}
+.memex-kv-label{color:var(--dsw-alias-label-secondary)}
+.memex-kv-value{min-width:0;overflow-wrap:anywhere}
+.memex-code{font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}
+.memex-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+.memex-metric{display:flex;flex-direction:column;gap:1px;padding:8px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-base)}
+.memex-metric strong{font-size:14px;line-height:20px}
+.memex-metric span{color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px}
+.memex-sessions{display:flex;flex-direction:column;gap:8px}
+.memex-session{border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-base);padding:10px}
+.memex-session-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-bottom:6px}
+.memex-session-id{font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+.memex-session-body{display:flex;flex-direction:column;gap:6px}
+.memex-text{font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto;padding:6px 8px;border-radius:5px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
+.memex-md{font-size:12px;line-height:1.65;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;padding:8px 10px;border-radius:6px;background:var(--dsw-alias-bg-layer-1)}
+.memex-md-collapsed{position:relative;max-height:240px;overflow:hidden}
+.memex-md-collapsed:after{content:"";position:absolute;left:0;right:0;bottom:0;height:42px;background:linear-gradient(transparent,var(--dsw-alias-bg-layer-1));pointer-events:none}
+.memex-md p{margin:0 0 8px}
+.memex-md p:last-child{margin-bottom:0}
+.memex-md h1,.memex-md h2,.memex-md h3,.memex-md h4,.memex-md h5,.memex-md h6{margin:10px 0 6px;font-weight:600;line-height:1.4}
+.memex-md h1{font-size:15px}
+.memex-md h2{font-size:14px}
+.memex-md h3{font-size:13px}
+.memex-md h4,.memex-md h5,.memex-md h6{font-size:12px}
+.memex-md ul,.memex-md ol{margin:0 0 8px;padding-left:20px}
+.memex-md li{margin:2px 0}
+.memex-md code{font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--dsw-alias-bg-layer-2);padding:1px 4px;border-radius:4px}
+.memex-md pre{margin:0 0 8px;padding:8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);overflow:auto}
+.memex-md pre code{background:transparent;padding:0}
+.memex-md blockquote{margin:0 0 8px;padding-left:10px;border-left:3px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}
+.memex-md a{color:var(--dsw-alias-brand-primary);text-decoration:underline}
+.memex-md hr{border:0;border-top:1px solid var(--dsw-alias-border-l2);margin:10px 0}
+.memex-audit-list{display:flex;flex-direction:column}
+.memex-audit-item{padding:8px 0;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.memex-audit-item:last-child{border-bottom:0}
+.memex-audit-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.memex-audit-head strong{font-size:12px;overflow-wrap:anywhere}
+.memex-audit-meta{color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px;margin-top:3px;overflow-wrap:anywhere}
+.memex-badge-warn{border-color:var(--dsw-alias-state-warn-primary);color:var(--dsw-alias-state-warn-primary)}
 @media (max-width:640px){.memex-backdrop{padding:10px}.memex-modal{max-height:92vh}.memex-head{padding:12px 14px}.memex-tabs{padding:0 14px}.memex-body{padding:12px 14px}.memex-head h2{font-size:15px}}
 `
 
@@ -164,6 +204,283 @@ window.__ModuleLoader__.load({
         h('div', { className: 'memex-row' },
           h('button', { type: 'button', className: 'memex-btn memex-btn-primary', disabled: saving, onClick: onSave }, saving ? '保存中…' : '保存'),
           h('button', { type: 'button', className: 'memex-btn', disabled: saving, onClick: onCancel }, '取消'),
+        ),
+      )
+    }
+
+    function safeHref(url) {
+      const value = String(url ?? '').trim()
+      if (/^https?:\/\//i.test(value) || /^mailto:/i.test(value)) return value
+      return null
+    }
+
+    function inlineMarkdown(text, prefix = '') {
+      const source = String(text ?? '')
+      const nodes = []
+      let buffer = ''
+      let index = 0
+      let key = 0
+      const flush = () => {
+        if (buffer) {
+          nodes.push(buffer)
+          buffer = ''
+        }
+      }
+      while (index < source.length) {
+        const rest = source.slice(index)
+        let match
+        if ((match = /^`([^`]+)`/.exec(rest))) {
+          flush()
+          nodes.push(h('code', { key: `${prefix}c${key++}` }, match[1]))
+          index += match[0].length
+          continue
+        }
+        if ((match = /^\*\*([\s\S]+?)\*\*/.exec(rest))) {
+          flush()
+          nodes.push(h('strong', { key: `${prefix}b${key++}` }, inlineMarkdown(match[1], `${prefix}b${key}-`)))
+          index += match[0].length
+          continue
+        }
+        if ((match = /^~~([\s\S]+?)~~/.exec(rest))) {
+          flush()
+          nodes.push(h('del', { key: `${prefix}d${key++}` }, inlineMarkdown(match[1], `${prefix}d${key}-`)))
+          index += match[0].length
+          continue
+        }
+        if ((match = /^\*([^*\n]+)\*/.exec(rest))) {
+          flush()
+          nodes.push(h('em', { key: `${prefix}i${key++}` }, inlineMarkdown(match[1], `${prefix}i${key}-`)))
+          index += match[0].length
+          continue
+        }
+        if ((match = /^\[([^\]]+)\]\(([^)]+)\)/.exec(rest))) {
+          flush()
+          const href = safeHref(match[2])
+          nodes.push(href
+            ? h('a', { key: `${prefix}a${key++}`, href, target: '_blank', rel: 'noreferrer noopener' }, inlineMarkdown(match[1], `${prefix}a${key}-`))
+            : h('span', { key: `${prefix}a${key++}` }, match[0]))
+          index += match[0].length
+          continue
+        }
+        if (source[index] === '\n') {
+          flush()
+          nodes.push(h('br', { key: `${prefix}br${key++}` }))
+          index++
+          continue
+        }
+        buffer += source[index++]
+      }
+      flush()
+      return nodes
+    }
+
+    function markdownBlocks(text) {
+      const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n')
+      const blocks = []
+      let index = 0
+      let key = 0
+      const push = node => blocks.push(node)
+      while (index < lines.length) {
+        const line = lines[index]
+        if (line.trim() === '') {
+          index++
+          continue
+        }
+        const fence = /^```[^\s]*\s*$/.exec(line)
+        if (fence) {
+          index++
+          const code = []
+          while (index < lines.length && !/^```\s*$/.test(lines[index])) code.push(lines[index++])
+          if (index < lines.length) index++
+          push(h('pre', { key: `pre${key++}` }, h('code', null, code.join('\n'))))
+          continue
+        }
+        const heading = /^(#{1,6})\s+(.*)$/.exec(line)
+        if (heading) {
+          const level = Math.min(6, heading[1].length)
+          push(h(`h${level}`, { key: `h${key++}` }, inlineMarkdown(heading[2], `h${key}-`)))
+          index++
+          continue
+        }
+        if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+          push(h('hr', { key: `hr${key++}` }))
+          index++
+          continue
+        }
+        if (/^\s*[-*+]\s+/.test(line)) {
+          const items = []
+          while (index < lines.length && /^\s*[-*+]\s+/.test(lines[index])) {
+            items.push(lines[index].replace(/^\s*[-*+]\s+/, ''))
+            index++
+          }
+          push(h('ul', { key: `ul${key++}` }, items.map((item, itemIndex) => h('li', { key: itemIndex }, inlineMarkdown(item, `li${key}-${itemIndex}-`)))))
+          continue
+        }
+        if (/^\s*\d+[.)]\s+/.test(line)) {
+          const items = []
+          while (index < lines.length && /^\s*\d+[.)]\s+/.test(lines[index])) {
+            items.push(lines[index].replace(/^\s*\d+[.)]\s+/, ''))
+            index++
+          }
+          push(h('ol', { key: `ol${key++}` }, items.map((item, itemIndex) => h('li', { key: itemIndex }, inlineMarkdown(item, `oli${key}-${itemIndex}-`)))))
+          continue
+        }
+        if (/^\s*>\s?/.test(line)) {
+          const quote = []
+          while (index < lines.length && /^\s*>\s?/.test(lines[index])) {
+            quote.push(lines[index].replace(/^\s*>\s?/, ''))
+            index++
+          }
+          push(h('blockquote', { key: `bq${key++}` }, inlineMarkdown(quote.join('\n'), `bq${key}-`)))
+          continue
+        }
+        const paragraph = []
+        while (
+          index < lines.length
+          && lines[index].trim() !== ''
+          && !/^```/.test(lines[index])
+          && !/^#{1,6}\s+/.test(lines[index])
+          && !/^\s*[-*+]\s+/.test(lines[index])
+          && !/^\s*\d+[.)]\s+/.test(lines[index])
+          && !/^\s*>\s?/.test(lines[index])
+        ) {
+          paragraph.push(lines[index])
+          index++
+        }
+        push(h('p', { key: `p${key++}` }, inlineMarkdown(paragraph.join('\n'), `p${key}-`)))
+      }
+      return blocks
+    }
+
+    function Markdown({ text, collapsed = false }) {
+      return h('div', { className: `memex-md${collapsed ? ' memex-md-collapsed' : ''}` }, markdownBlocks(text))
+    }
+
+    function SummaryBlock({ text }) {
+      const [expanded, setExpanded] = React.useState(false)
+      const raw = String(text ?? '')
+      const long = raw.length > 400 || raw.split('\n').length > 10
+      return h('div', null,
+        h(Markdown, { text: raw, collapsed: long && !expanded }),
+        long
+          ? h('div', { className: 'memex-row', style: { marginTop: 6 } },
+              h('button', {
+                type: 'button',
+                className: 'memex-btn',
+                'aria-expanded': expanded,
+                onClick: () => setExpanded(!expanded),
+              }, expanded ? '收起' : '展开全部'),
+            )
+          : null,
+      )
+    }
+
+    function KeyValue({ label, children }) {
+      return h('div', { className: 'memex-kv' },
+        h('span', { className: 'memex-kv-label' }, label),
+        h('span', { className: 'memex-kv-value' }, children),
+      )
+    }
+
+    function StatusPanel({ data }) {
+      const status = data.status ?? {}
+      const counts = status.counts ?? {}
+      const metrics = data.metrics ?? {}
+      const working = [...(data.working ?? [])].sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
+      const projects = data.projects ?? []
+      const audit = data.audit ?? []
+      const metricItems = [
+        ['写入', metrics.patches],
+        ['画像', metrics.profiles],
+        ['读取', metrics.reads],
+        ['检索', metrics.searches],
+        ['提纯', metrics.distills],
+        ['提交', metrics.commits],
+        ['导入', metrics.imports],
+        ['清理', metrics.cleanups],
+      ]
+
+      return h('div', { className: 'memex-stack' },
+        h('div', { className: 'memex-stats' },
+          h('div', { className: 'memex-stat' }, h('strong', null, counts.L1 ?? 0), h('span', null, 'L1 规则')),
+          h('div', { className: 'memex-stat' }, h('strong', null, counts.L2 ?? 0), h('span', null, 'L2 事实')),
+          h('div', { className: 'memex-stat' }, h('strong', null, counts.L3 ?? 0), h('span', null, 'L3 技能/工具')),
+          h('div', { className: 'memex-stat' }, h('strong', null, counts.project ?? 0), h('span', null, '项目记忆')),
+          h('div', { className: 'memex-stat' }, h('strong', null, status.profile?.chars ?? 0), h('span', null, '用户画像字符')),
+          h('div', { className: 'memex-stat' }, h('strong', null, status.l1?.chars ?? 0), h('span', null, 'L1 索引字符')),
+          h('div', { className: 'memex-stat' }, h('strong', null, status.workingSessions ?? 0), h('span', null, '工作会话')),
+          h('div', { className: 'memex-stat' }, h('strong', null, status.auditEntries ?? 0), h('span', null, '审计记录')),
+        ),
+        h('div', { className: 'memex-card' },
+          h('div', { className: 'memex-card-head' }, h('h3', null, '存储与预算')),
+          h('div', { className: 'memex-kv-list' },
+            h(KeyValue, { label: '存储模式' }, status.storageMode ?? '-'),
+            h(KeyValue, { label: '数据目录' }, h('code', { className: 'memex-code' }, status.dataDir ?? '-')),
+            h(KeyValue, { label: '用户画像' }, `${status.profile?.chars ?? 0} / ${status.profile?.maxChars ?? 0} 字符 · v${status.profile?.version ?? 0}`),
+            h(KeyValue, { label: 'L1 索引' }, `${status.l1?.chars ?? 0} / ${status.l1?.maxChars ?? 0} 字符 · ${status.l1?.lines ?? 0} 行 · v${status.l1?.version ?? 0}${status.l1?.truncated ? ' · 已截断' : ''}`),
+            h(KeyValue, { label: 'L1 说明' }, '索引字符包含固定标题与工具提示；规则数为 0 时也可能有基础字符。'),
+            h(KeyValue, { label: '工作会话' }, `${status.workingSessions ?? 0} 个`),
+            h(KeyValue, { label: '审计记录' }, `${status.auditEntries ?? 0} 条`),
+          ),
+        ),
+        h('div', { className: 'memex-card' },
+          h('div', { className: 'memex-card-head' }, h('h3', null, '使用计数')),
+          h('div', { className: 'memex-metrics' },
+            metricItems.map(([label, value]) => h('div', { className: 'memex-metric', key: label },
+              h('strong', null, value ?? 0),
+              h('span', null, label),
+            )),
+          ),
+        ),
+        h('div', { className: 'memex-card' },
+          h('div', { className: 'memex-card-head' }, h('h3', null, `工作记忆（${working.length}）`)),
+          working.length === 0
+            ? h('div', { className: 'memex-empty' }, '暂无工作记忆。')
+            : h('div', { className: 'memex-sessions' }, working.map(session => h('div', { className: 'memex-session', key: session.sessionId },
+              h('div', { className: 'memex-session-head' },
+                h('code', { className: 'memex-session-id', title: session.sessionId }, session.sessionId),
+                session.dirty
+                  ? h('span', { className: 'memex-badge memex-badge-warn' }, '未提纯')
+                  : h('span', { className: 'memex-badge' }, '干净'),
+                h('span', { className: 'memex-muted' }, session.updatedAt ?? ''),
+              ),
+              h('div', { className: 'memex-session-body' },
+                session.keyInfo
+                  ? h('div', null, h('div', { className: 'memex-kv-label' }, 'key_info'), h('div', { className: 'memex-text' }, session.keyInfo))
+                  : null,
+                session.summary
+                  ? h('div', null, h('div', { className: 'memex-kv-label' }, 'summary'), h(SummaryBlock, { text: session.summary }))
+                  : null,
+                !session.keyInfo && !session.summary ? h('div', { className: 'memex-muted' }, '（空）') : null,
+              ),
+            ))),
+        ),
+        h('div', { className: 'memex-card' },
+          h('div', { className: 'memex-card-head' }, h('h3', null, `项目记忆（${projects.length}）`)),
+          projects.length === 0
+            ? h('div', { className: 'memex-empty' }, '暂无项目记忆。')
+            : h('div', { className: 'memex-sessions' }, projects.map(project => h('div', { className: 'memex-session', key: project.projectId },
+              h('div', { className: 'memex-session-head' },
+                h('code', { className: 'memex-session-id' }, project.projectId),
+                h('span', { className: 'memex-muted' }, project.memoryId ?? ''),
+              ),
+              h('div', { className: 'memex-text' }, project.workspacePath ?? ''),
+            ))),
+        ),
+        h('div', { className: 'memex-card' },
+          h('div', { className: 'memex-card-head' }, h('h3', null, `最近审计（${audit.length}）`)),
+          audit.length === 0
+            ? h('div', { className: 'memex-empty' }, '暂无审计记录。')
+            : h('div', { className: 'memex-audit-list' }, audit.map((entry, index) => h('div', { className: 'memex-audit-item', key: `${entry.ts ?? ''}-${index}` },
+              h('div', { className: 'memex-audit-head' },
+                h('span', { className: 'memex-badge' }, entry.action ?? 'event'),
+                entry.id ? h('strong', null, entry.id) : null,
+                entry.layer ? h('span', { className: 'memex-muted' }, entry.layer) : null,
+                h('span', { className: 'memex-spacer' }),
+                h('span', { className: 'memex-muted' }, entry.ts ?? ''),
+              ),
+              entry.reason ? h('div', { className: 'memex-audit-meta' }, entry.reason) : null,
+            ))),
         ),
       )
     }
@@ -363,29 +680,7 @@ window.__ModuleLoader__.load({
                 ),
               )),
           ) : null,
-          data && tab === 'status' ? h('div', { className: 'memex-stack' },
-            h('div', { className: 'memex-stats' },
-              h('div', { className: 'memex-stat' }, h('strong', null, data.status?.counts?.L1 ?? 0), h('span', null, 'L1 规则')),
-              h('div', { className: 'memex-stat' }, h('strong', null, data.status?.counts?.L2 ?? 0), h('span', null, 'L2 事实')),
-              h('div', { className: 'memex-stat' }, h('strong', null, data.status?.counts?.L3 ?? 0), h('span', null, 'L3 技能/工具')),
-              h('div', { className: 'memex-stat' }, h('strong', null, data.status?.counts?.project ?? 0), h('span', null, '项目记忆')),
-              h('div', { className: 'memex-stat' }, h('strong', null, `${data.status?.profile?.chars ?? 0}`), h('span', null, '用户画像字符')),
-              h('div', { className: 'memex-stat' }, h('strong', null, `${data.status?.l1?.chars ?? 0}`), h('span', null, 'L1 字符')),
-            ),
-            h('div', { className: 'memex-card' },
-              h('div', { className: 'memex-card-head' }, h('h3', null, '状态与工作记忆')),
-              h('pre', { className: 'memex-pre' }, JSON.stringify({
-                status: data.status,
-                working: data.working,
-                projects: data.projects,
-                metrics: data.metrics,
-              }, null, 2)),
-            ),
-            h('div', { className: 'memex-card' },
-              h('div', { className: 'memex-card-head' }, h('h3', null, '最近审计')),
-              h('pre', { className: 'memex-pre' }, JSON.stringify(data.audit, null, 2)),
-            ),
-          ) : null,
+          data && tab === 'status' ? h(StatusPanel, { data }) : null,
         ),
       ),
       ),

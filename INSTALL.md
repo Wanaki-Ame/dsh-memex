@@ -70,7 +70,7 @@ memex_cleanup
 | `l1MaxChars` | `3000` | L1 索引最大字符数（硬上限 5000） |
 | `l1MaxGrowth` | `20` | L1 单次净增上限 |
 | `requireEvidence` | `true` | distill 来源写入必须有 evidence |
-| `injectDirtyHint` | `true` | 每轮结束后是否注入一条短提醒 |
+| `injectDirtyHint` | `true` | `memex_distill` 找到未提交候选时是否注入短提醒 |
 | `requireApprovalForProfile` | `true` | profile 写入是否审批 |
 | `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 通过 `tools/pre-execute` 请求宿主审批 |
 | `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |
@@ -89,10 +89,10 @@ memex_cleanup
 
 ## 6. 可视化记忆面板
 
-插件启用后，在任意会话的顶部标题栏（`费用明细` 等操作附近）会出现 **记忆** 按钮。点击后打开面板：
+插件启用后，在任意会话的顶部标题栏操作区（agent preset、终端等标题栏动作附近）会出现 **记忆** 按钮。点击后打开面板：
 
 - **记忆**：查看/编辑/新增/删除 L1/L2/L3/项目记忆，编辑或清空用户画像；
-- **状态**：查看记录数、预算、工作记忆、项目记忆、使用计数和最近审计；
+- **状态**：查看记录数、预算、工作记忆、项目记忆、使用计数和最近审计；工作记忆 `summary` 以 Markdown 渲染，长内容可展开全部；
 - 手动修改使用用户来源并写入审计；L1 预算、密钥扫描、画像长度等守卫仍然生效；
 - 面板读写 `/memex/api/*`，与 DSH 工具、MCP 服务共用同一个 `dataDir`。
 

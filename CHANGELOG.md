@@ -12,4 +12,8 @@
 - GA 记忆导入（默认 dry-run）与 JSON 导出。
 - `memex-mcp` stdio MCP 适配（13 个工具，无额外依赖）。
 - 会话标题栏“记忆”面板：查看/编辑/新增/删除记忆与用户画像，查看状态、工作记忆和审计。
+- 状态页工作记忆 `summary` 支持安全 Markdown 渲染（不执行原始 HTML）。
+- 工作记忆 `summary` 保留换行与 Markdown 结构（不再压成单行/400 字符截断），长内容可点击“展开全部”。
+- “未提交记忆”提醒改为仅在 `memex_distill` 找到候选时触发，写入/提交后清除，避免每轮重复提示。
+- L1 提示词 section 移除索引版本与 L2/L3 计数，降低记忆写入导致的缓存前缀失效。
 - 可选 `profileApproval: host`，通过 `tools/pre-execute` 请求宿主审批。

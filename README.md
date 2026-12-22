@@ -100,10 +100,10 @@ memex_metrics
 
 ## 可视化记忆面板
 
-安装后，会话顶部标题栏、`费用明细` 等操作旁会出现一个 **记忆** 按钮。点击即可打开 Memex 面板：
+安装后，会话顶部标题栏的操作区（agent preset、终端等标题栏动作旁）会出现一个 **记忆** 按钮。点击即可打开 Memex 面板：
 
 - **记忆** tab：查看用户画像和全部记忆记录；支持新增、编辑、删除记录，以及修改/清空用户画像；
-- **状态** tab：查看 L1/L2/L3/项目数量、预算、工作记忆、项目记忆、使用计数和最近审计；
+- **状态** tab：查看 L1/L2/L3/项目数量、预算、工作记忆、项目记忆、使用计数和最近审计；工作记忆的 `summary` 按 Markdown 渲染（标题、列表、加粗、行内代码、链接、代码块等），长内容默认折叠，可点击“展开全部”；
 - 所有手动修改都按用户操作记录审计；L1 预算、密钥扫描、画像长度等守卫仍然生效；
 - 数据来自本地 `~/.dsh/memex/store.json`，与 Agent 工具、MCP 服务共用同一份存储。
 
@@ -161,7 +161,7 @@ MCP 客户端配置示例：
 | `l1MaxChars` | `3000` | L1 索引预算（硬上限 5000） |
 | `l1MaxGrowth` | `20` | L1 单次净增上限 |
 | `requireEvidence` | `true` | 提纯写入是否要求证据 |
-| `injectDirtyHint` | `true` | 每轮结束后的未提纯提醒 |
+| `injectDirtyHint` | `true` | `memex_distill` 找到未提交候选时注入提醒 |
 | `requireApprovalForProfile` | `true` | 用户画像变更是否审批 |
 | `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 走 `tools/pre-execute` 审批 |
 | `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |

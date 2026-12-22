@@ -55,6 +55,11 @@ for (const file of mcpFiles) {
   check(!/from\s+['"]@deepseek-ai\//.test(text), `${file} must not import DSH packages; MCP is dependency-free`)
 }
 
+for (const file of ['client.js', 'lib/web-api.js']) {
+  const text = fs.readFileSync(path.join(root, file), 'utf8')
+  check(!/cost-meter|费用明细/.test(text), `${file} must not depend on the optional cost-meter plugin`)
+}
+
 const locales = ['en', 'zh']
 for (const locale of locales) {
   const file = path.join(root, 'locale', `${locale}.json`)

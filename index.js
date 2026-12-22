@@ -6,7 +6,7 @@ import { MemexStore } from './lib/store.js'
 import { MemexKernel } from './lib/kernel.js'
 import { createTools } from './lib/tools.js'
 import { registerWebApi } from './lib/web-api.js'
-import { clip, isChildAgent, skillNameForRecord, textOfContent } from './lib/util.js'
+import { isChildAgent, skillNameForRecord, summarizeAssistantText, textOfContent } from './lib/util.js'
 
 export const name = 'memex'
 
@@ -25,7 +25,7 @@ export const Config = z.object({
   maxReadChars: z.number().default(12000).description('memex_read 默认返回的最大字符数。'),
   searchMaxResults: z.number().default(20).description('memex_search 默认最大返回条数。'),
   staleDays: z.number().default(90).description('cleanup 判定过期的天数。'),
-  injectDirtyHint: z.boolean().default(true).description('一轮结束后是否注入一条短的未提纯提醒。'),
+  injectDirtyHint: z.boolean().default(true).description('memex_distill 找到未提交候选时是否注入一条短提醒。'),
   requireEvidence: z.boolean().default(true).description('提纯写入 L2/L3/project 时是否要求 evidence。'),
   requireApprovalForProfile: z.boolean().default(true).description('用户画像变更是否需要审批。'),
   profileApproval: z.union([z.const('arg'), z.const('host')]).default('arg').description('画像审批模式：arg 要求 approved=true；host 走 tools/pre-execute 的 ask。'),
@@ -115,7 +115,9 @@ export function apply(ctx, raw) {
   ctx.effect(() => ctx.systemPrompt.section({
     name: 'memex-index',
     order: indexOrder,
-    text: () => `${store.renderIndex().text}\n\u200B`,
+    // Keep the prompt section stable across L2/L3 record changes; version and
+    // counts remain available through memex_index and status.
+    text: () => `${store.renderIndex({ includeMeta: false }).text}\n\u200B`,
   }))
 
   for (const tool of createTools(kernel, store, config)) {
@@ -143,7 +145,7 @@ export function apply(ctx, raw) {
     if (!state.dirty || state.hintShown) return decision
     store.markHintShown(sessionId)
     const message = createUserMessage({
-      content: [{ type: 'text', text: '[Memex] 本轮留下了未提交的记忆。如果任务产生了可复用、已验证的知识，请使用 memex_patch（或 distill 流程）；否则忽略本提示。' }],
+      content: [{ type: 'text', text: '[Memex] 本会话有尚未提交的记忆候选。如果任务产生了可复用、已验证的知识，请使用 memex_patch 或 memex_commit；否则忽略本提示。' }],
       source: { kind: 'memex', form: 'notice', summary: '未提交记忆' },
     })
     return { ...decision, messages: [...(decision.messages ?? []), message] }
@@ -164,14 +166,10 @@ export function apply(ctx, raw) {
     if (event.type === 'assistant/message') {
       const text = textOfContent(event.data?.message?.content)
       if (text) {
-        const summary = clip(text.replace(/\s+/g, ' ').trim(), 400).text
+        const summary = summarizeAssistantText(text)
         store.setWorking(sessionId, { summary })
       }
       return
-    }
-    if (event.type === 'turn/end') {
-      const reason = event.data?.reason?.kind
-      if (reason === 'completed' || reason === 'max-tokens') store.markDirty(sessionId)
     }
   })
 
