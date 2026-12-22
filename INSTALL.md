@@ -87,7 +87,37 @@ memex_cleanup
 - 卸载/停用：在 Plugins 中禁用 `memex` 行；如需清除数据，备份后删除 `~/.dsh/memex`。
 - 不要同时运行 GA 的 scheduler/L4 进程写同一批记忆；Memex 是唯一记忆权威。
 
-## 6. 常见问题
+## 6. MCP 适配
+
+Memex 自带一个无额外依赖的 stdio MCP 服务，入口为 `mcp/cli.js`（安装后也可使用 `memex-mcp` 命令）。它暴露 13 个工具（不包含依赖 DSH 会话事件的 `memex_distill`），与 DSH 插件共享同一数据目录。
+
+启动：
+
+```powershell
+node <memex目录>\mcp\cli.js --data-dir <数据目录>
+```
+
+也可以设置 `MEMEX_DATA_DIR` 后直接运行 `memex-mcp`。MCP 客户端配置示例：
+
+```json
+{
+  "mcpServers": {
+    "memex": {
+      "command": "node",
+      "args": ["<memex目录>/mcp/cli.js", "--data-dir", "<数据目录>"]
+    }
+  }
+}
+```
+
+说明：
+
+- `--data-dir` 省略时使用 `MEMEX_DATA_DIR`，再回退到 `~/.dsh/memex`；
+- MCP 模式下 `profileApproval` 固定为 `arg`，`memex_profile` 写入需要显式 `approved=true`；
+- MCP 进程与 DSH 插件共用本地 JSON 存储，避免同时写入同一份数据目录；
+- MCP 不提供 `memex_distill`，请使用 `memex_patch` 或 `memex_commit` 写入。
+
+## 7. 常见问题
 
 ### 插件激活失败：`Cannot find package '@deepseek-ai/schemastery'`
 
@@ -111,7 +141,7 @@ memex_cleanup
 
 这是预期行为。子 Agent 只能读/调用 `memex_distill`；父 Agent 负责 `memex_patch`/`memex_commit`。需要放开时把 `subagentWrites` 设为 `true`，但不建议在生产中这样做。
 
-## 7. 已知限制（0.1.0）
+## 8. 已知限制（0.1.0）
 
 - 存储是单个本地 JSON 文件，不是数据库；多进程并发写未验证。
 - `memex_search` 是关键词检索，不是语义/向量检索。
@@ -120,7 +150,7 @@ memex_cleanup
 - `profileApproval: host` 依赖宿主审批支持；当前测试会话禁用了审批提示，因此该路径只做了 kernel 测试。
 - 真实父 Agent 的 `memex_commit` 工具调用、真实 goals/schedule/workflow 任务、session fork/replay 尚未做端到端验证。
 
-## 8. 发布/校验命令
+## 9. 发布/校验命令
 
 在插件源码目录执行：
 

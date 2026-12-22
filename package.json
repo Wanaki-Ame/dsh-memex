@@ -17,6 +17,8 @@
   "type": "module",
   "exports": {
     ".": "./index.js",
+    "./mcp": "./mcp/server.js",
+    "./mcp/cli": "./mcp/cli.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -24,6 +26,7 @@
   "files": [
     "index.js",
     "lib",
+    "mcp",
     "skills",
     "locale",
     "scripts",
@@ -38,6 +41,9 @@
     "check": "node scripts/verify-runtime.mjs",
     "pack:local": "node scripts/package.mjs",
     "prepack": "node scripts/verify-runtime.mjs"
+  },
+  "bin": {
+    "memex-mcp": "./mcp/cli.js"
   },
   "engines": {
     "node": ">=22.19.0",

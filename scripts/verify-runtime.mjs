@@ -30,6 +30,7 @@ check(pkg.files?.includes('index.js') && pkg.files?.includes('lib'), 'files must
 
 const required = [
   'index.js', 'lib/config.js', 'lib/kernel.js', 'lib/store.js', 'lib/tools.js', 'lib/util.js',
+  'mcp/cli.js', 'mcp/server.js', 'mcp/tools.js',
   'cordis.patch.yml', 'skills/memex-memory.md', 'locale/en.json', 'locale/zh.json', 'icon.svg',
   'README.md', 'INSTALL.md', 'LICENSE', 'CHANGELOG.md', 'scripts/package.mjs', 'scripts/verify-runtime.mjs',
 ]
@@ -47,6 +48,12 @@ for (const file of runtimeFiles) {
   check(!/mnemon/i.test(text), `${file} references Mnemon; Memex must be self-contained`)
 }
 for (const dep of imports) check(Boolean(pkg.peerDependencies?.[dep]), `import ${dep} is not declared as a peer dependency`)
+
+const mcpFiles = fs.readdirSync(path.join(root, 'mcp')).filter(f => f.endsWith('.js')).map(f => `mcp/${f}`)
+for (const file of mcpFiles) {
+  const text = fs.readFileSync(path.join(root, file), 'utf8')
+  check(!/from\s+['"]@deepseek-ai\//.test(text), `${file} must not import DSH packages; MCP is dependency-free`)
+}
 
 const locales = ['en', 'zh']
 for (const locale of locales) {

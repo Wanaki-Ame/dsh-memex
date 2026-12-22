@@ -10,4 +10,5 @@
 - L3 SOP skill provider（`memex-sop-*`）。
 - 子 Agent 写保护、会话工作记忆、dirty 提示。
 - GA 记忆导入（默认 dry-run）与 JSON 导出。
+- `memex-mcp` stdio MCP 适配（13 个工具，无额外依赖）。
 - 可选 `profileApproval: host`，通过 `tools/pre-execute` 请求宿主审批。

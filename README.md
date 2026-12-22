@@ -25,7 +25,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **证据与守卫**：L1 `+20/5000` 预算、提纯写入需证据、密钥扫描、乐观版本、审计日志。
 - **子 Agent 安全**：子 Agent 默认可读、可提纯，但不能写长期记忆；父 Agent 审核后提交。
 - **可迁移**：支持从 GenericAgent（GA）的 memory 文件预览/导入，也支持 JSON 导出备份。
-- **中文优先**：README、skill、系统提示词、工具描述和状态输出默认中文。
+- **MCP 适配**：内置 `memex-mcp` stdio MCP 服务，可把同一套记忆能力接入其他 MCP 客户端。
 
 ## 记忆分层
 
@@ -97,6 +97,64 @@ memex_metrics
 | 迁移 | `memex_import` | 预览/导入 GenericAgent 记忆文件 |
 | 备份 | `memex_export` | 导出当前记录与用户画像为 JSON |
 
+## MCP 适配
+
+Memex 内置一个无额外依赖的 stdio MCP 服务 `memex-mcp`，让 Claude Desktop、Cline、其他 DSH 会话或其他 MCP 客户端也能读写同一套本地记忆。
+
+- 入口：`mcp/cli.js`（安装包后也可使用 `memex-mcp` 命令）
+- 协议：JSON-RPC 2.0 over stdio（newline-delimited）
+- 暴露工具：13 个，覆盖状态、索引、读取、检索、写入、画像、项目、清理、指标、导入、导出
+- **不暴露 `memex_distill`**：它依赖 DSH 会话事件，MCP 客户端没有这些事件；请直接使用 `memex_patch` / `memex_commit`
+- 与 DSH 插件共享同一数据目录，默认 `~/.dsh/memex`
+
+启动：
+
+```bash
+node <memex目录>/mcp/cli.js --data-dir <数据目录>
+```
+
+或使用环境变量：
+
+```bash
+MEMEX_DATA_DIR=<数据目录> memex-mcp
+```
+
+MCP 客户端配置示例：
+
+```json
+{
+  "mcpServers": {
+    "memex": {
+      "command": "node",
+      "args": ["<memex目录>/mcp/cli.js", "--data-dir", "<数据目录>"]
+    }
+  }
+}
+```
+
+说明：
+
+- `--data-dir` 省略时使用 `MEMEX_DATA_DIR`，再回退到 `~/.dsh/memex`；
+- MCP 模式下 `profileApproval` 固定为 `arg`，`memex_profile` 写入需要显式 `approved=true`；
+- MCP 进程与 DSH 插件共用本地 JSON 存储，避免同时写入同一份数据目录。
+
+## 配置
+
+插件行 id 为 `memex`。常用配置：
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `dataDir` | `~/.dsh/memex` | 本地 JSON 存储目录 |
+| `profileMaxChars` | `1500` | 用户画像注入预算 |
+| `l1MaxChars` | `3000` | L1 索引预算（硬上限 5000） |
+| `l1MaxGrowth` | `20` | L1 单次净增上限 |
+| `requireEvidence` | `true` | 提纯写入是否要求证据 |
+| `injectDirtyHint` | `true` | 每轮结束后的未提纯提醒 |
+| `requireApprovalForProfile` | `true` | 用户画像变更是否审批 |
+| `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 走 `tools/pre-execute` 审批 |
+| `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |
+| `staleDays` | `90` | cleanup 的过期阈值 |
+
 ## GA 记忆导入与 JSON 导出
 
 ### `memex_import`：从 GenericAgent 迁移记忆
@@ -130,23 +188,6 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 适合备份、审计或迁移到其他机器。它不是“导出聊天记录”，只导出 Memex 自己保存的记忆。
 
-## 配置
-
-插件行 id 为 `memex`。常用配置：
-
-| 键 | 默认 | 说明 |
-|---|---|---|
-| `dataDir` | `~/.dsh/memex` | 本地 JSON 存储目录 |
-| `profileMaxChars` | `1500` | 用户画像注入预算 |
-| `l1MaxChars` | `3000` | L1 索引预算（硬上限 5000） |
-| `l1MaxGrowth` | `20` | L1 单次净增上限 |
-| `requireEvidence` | `true` | 提纯写入是否要求证据 |
-| `injectDirtyHint` | `true` | 每轮结束后的未提纯提醒 |
-| `requireApprovalForProfile` | `true` | 用户画像变更是否审批 |
-| `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 走 `tools/pre-execute` 审批 |
-| `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |
-| `staleDays` | `90` | cleanup 的过期阈值 |
-
 ## 数据与隐私
 
 - 记忆保存在本地：默认 `~/.dsh/memex/store.json`；
@@ -163,6 +204,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 - 本地 JSON 单文件存储，不是数据库；
 - `memex_search` 是关键词检索，不是语义检索；
 - `memex_distill` 基于显式标记（`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`），不是 LLM 总结；
+- MCP 不提供 `memex_distill`；`memex-mcp` 与 DSH 插件共享本地 JSON 存储，不支持多进程并发写；
 - `profileApproval: host` 需要宿主支持审批；默认 `arg` 模式使用 `approved=true`；
 - 真实父 Agent 的批量提交、复杂 goals/schedule/workflow 场景仍在后续版本完善。
 
@@ -175,7 +217,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 - 14 个记忆工具；
 - 证据守卫、审计、子 Agent 写保护；
 - GA 记忆导入与 JSON 导出；
-- 中文 README、skill、提示词与工具描述。
+- `memex-mcp` stdio MCP 适配。
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 
