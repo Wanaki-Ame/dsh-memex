@@ -1,0 +1,181 @@
+import fs from 'node:fs'
+import z from '@deepseek-ai/schemastery'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { resolveConfig } from './lib/config.js'
+import { MemexStore } from './lib/store.js'
+import { MemexKernel } from './lib/kernel.js'
+import { createTools } from './lib/tools.js'
+import { clip, isChildAgent, skillNameForRecord, textOfContent } from './lib/util.js'
+
+export const name = 'memex'
+
+export const inject = ['tools', 'systemPrompt', 'skills']
+
+export const Config = z.object({
+  enabled: z.boolean().default(true).description('启用 Memex。'),
+  dataDir: z.string().default('').description('本地 JSON 存储目录；为空表示 ~/.dsh/memex。'),
+  profileMaxChars: z.number().default(1500).description('用户画像注入预算（字符）。'),
+  l1MaxChars: z.number().default(3000).description('L1 索引预算（字符）；硬上限 5000。'),
+  l1MaxGrowth: z.number().default(20).description('L1 单次修改的最大净增（字符）。'),
+  l2MaxBytes: z.number().default(30720).description('每个 scope 的 L2 事实最大字节数。'),
+  l3MaxLines: z.number().default(100).description('单条 L3 SOP 最大行数。'),
+  l3MaxChars: z.number().default(10240).description('单条 L3 SOP 最大字符数。'),
+  maxDocChars: z.number().default(200000).description('单条 doc 记录最大字符数。'),
+  maxReadChars: z.number().default(12000).description('memex_read 默认返回的最大字符数。'),
+  searchMaxResults: z.number().default(20).description('memex_search 默认最大返回条数。'),
+  staleDays: z.number().default(90).description('cleanup 判定过期的天数。'),
+  injectDirtyHint: z.boolean().default(true).description('一轮结束后是否注入一条短的未提纯提醒。'),
+  requireEvidence: z.boolean().default(true).description('提纯写入 L2/L3/project 时是否要求 evidence。'),
+  requireApprovalForProfile: z.boolean().default(true).description('用户画像变更是否需要审批。'),
+  profileApproval: z.union([z.const('arg'), z.const('host')]).default('arg').description('画像审批模式：arg 要求 approved=true；host 走 tools/pre-execute 的 ask。'),
+  subagentWrites: z.boolean().default(false).description('是否允许子 Agent 写 Memex 记忆。'),
+  auditRetention: z.number().default(10000).description('审计最多保留条数。'),
+  profileSectionOrder: z.number().default(0).description('用户画像 section 的 order；0 表示自动。'),
+  indexSectionOrder: z.number().default(0).description('L1 section 的 order；0 表示自动。'),
+})
+
+export function apply(ctx, raw) {
+  const config = resolveConfig(raw)
+  if (!config.enabled) {
+    ctx.logger.info('memex: disabled by configuration; no tools or sections registered')
+    return
+  }
+
+  const store = new MemexStore(config, ctx.logger)
+  const kernel = new MemexKernel(store, config, ctx, ctx.logger)
+
+  const skillPath = new URL('./skills/memex-memory.md', import.meta.url)
+  const skillText = fs.readFileSync(skillPath, 'utf8')
+  ctx.effect(() => ctx.skills.register({
+    name: 'memex-memory',
+    description: 'GA 风格的 Memex 记忆纪律：证据、提纯、分层、L1 索引与清理。',
+    whenToUse: '在写入长期记忆或判断什么值得记之前使用。',
+    content: skillText,
+    source: 'runtime',
+  }))
+
+  let skillControl
+  ctx.effect(() => ctx.skills.registerProvider((control) => {
+    skillControl = control
+    return {
+      name: 'memex-sops',
+      async list() {
+        const records = store.activeRecords('L3').filter(record => record.kind === 'sop')
+        return {
+          complete: true,
+          candidates: records.map((record, index) => ({
+            name: skillNameForRecord(record),
+            description: record.title || 'Memex SOP',
+            whenToUse: (record.triggers ?? []).join(', ') || 'When this SOP applies.',
+            invocation: { modelInvocable: true, userInvocable: true },
+            source: 'runtime',
+            provider: 'memex-sops',
+            rank: index,
+            locator: record.id,
+            metadata: { id: record.id, scope: record.scope },
+          })),
+        }
+      },
+      async get(candidate) {
+        const record = store.getRecord(candidate.locator)
+        if (!record || record.status === 'archived' || record.kind !== 'sop') return undefined
+        return { ...candidate, content: String(record.content ?? '') }
+      },
+    }
+  }))
+  kernel.setChangeHook(() => {
+    try { skillControl?.invalidate?.() } catch {}
+  })
+
+  const baseOrder = (() => {
+    try {
+      const value = typeof ctx.systemPrompt.getSectionOrder === 'function'
+        ? ctx.systemPrompt.getSectionOrder('TOOLS_SDK')
+        : 5000
+      return typeof value === 'number' && Number.isFinite(value) ? value : 5000
+    } catch {
+      return 5000
+    }
+  })()
+  const profileOrder = config.profileSectionOrder || baseOrder + 1
+  const indexOrder = config.indexSectionOrder || baseOrder + 2
+
+  ctx.effect(() => ctx.systemPrompt.section({
+    name: 'memex-profile',
+    order: profileOrder,
+    // DSH trims each section's boundary whitespace; a zero-width guard keeps
+    // the newline that separates this block from the next section.
+    text: () => {
+      const text = store.renderProfile()
+      return text ? `${text}\n\u200B` : ''
+    },
+  }))
+  ctx.effect(() => ctx.systemPrompt.section({
+    name: 'memex-index',
+    order: indexOrder,
+    text: () => `${store.renderIndex().text}\n\u200B`,
+  }))
+
+  for (const tool of createTools(kernel, store, config)) {
+    ctx.effect(() => ctx.tools.register(tool))
+  }
+
+  ctx.on('agent/created', ({ agent }) => {
+    const sessionId = agent?.session?.id
+    if (sessionId) store.ensureWorking(sessionId)
+    if (isChildAgent(agent) && !config.subagentWrites && agent?.ctx?.effect) {
+      try {
+        agent.ctx.effect(() => ctx.tools.restrict({ deny: ['memex_patch', 'memex_profile'] }))
+      } catch (error) {
+        ctx.logger.warn?.(`memex: child restriction failed: ${error?.message ?? error}`)
+      }
+    }
+  })
+
+  ctx.on('agent/pre-step', async (payload, next) => {
+    const decision = await next()
+    if (!decision || decision.kind === 'reject' || payload?.signal?.aborted) return decision
+    const sessionId = payload?.agent?.session?.id
+    if (!sessionId || !config.injectDirtyHint) return decision
+    const state = store.getWorking(sessionId)
+    if (!state.dirty || state.hintShown) return decision
+    store.markHintShown(sessionId)
+    const message = createUserMessage({
+      content: [{ type: 'text', text: '[Memex] 本轮留下了未提交的记忆。如果任务产生了可复用、已验证的知识，请使用 memex_patch（或 distill 流程）；否则忽略本提示。' }],
+      source: { kind: 'memex', form: 'notice', summary: '未提交记忆' },
+    })
+    return { ...decision, messages: [...(decision.messages ?? []), message] }
+  }, { prepend: true })
+
+  ctx.on('tools/pre-execute', async (exec, next) => {
+    if (config.profileApproval === 'host'
+      && exec?.name === 'memex_profile'
+      && (exec?.arguments?.action === 'append' || exec?.arguments?.action === 'replace')) {
+      return { kind: 'ask', reason: '是否批准这次 Memex 用户画像变更？' }
+    }
+    return next()
+  })
+
+  ctx.on('session/event', (session, event) => {
+    const sessionId = session?.id
+    if (!sessionId || !event || typeof event !== 'object') return
+    if (event.type === 'assistant/message') {
+      const text = textOfContent(event.data?.message?.content)
+      if (text) {
+        const summary = clip(text.replace(/\s+/g, ' ').trim(), 400).text
+        store.setWorking(sessionId, { summary })
+      }
+      return
+    }
+    if (event.type === 'turn/end') {
+      const reason = event.data?.reason?.kind
+      if (reason === 'completed' || reason === 'max-tokens') store.markDirty(sessionId)
+    }
+  })
+
+  ctx.effect(() => () => {
+    ctx.logger.info?.('memex: unloaded')
+  })
+
+  ctx.logger.info?.(`memex: ready (store=${store.file}, profileMax=${config.profileMaxChars}, l1Max=${config.l1MaxChars})`)
+}

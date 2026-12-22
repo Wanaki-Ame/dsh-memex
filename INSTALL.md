@@ -1,0 +1,138 @@
+# Memex 安装与运行环境
+
+## 1. 运行要求
+
+| 项 | 要求 |
+|---|---|
+| DSH | `^0.3.0-rc.2`（实测 `0.3.0-rc.2`；`package.json` 的 `engines.dsh` 会校验） |
+| Node.js | `>=22.19.0`（由 DSH 运行时提供；插件本身不需要额外 Node 安装） |
+| 记忆服务 | **不需要**任何外部记忆服务；Memex 自带本地 JSON 存储 |
+| 网络 | 不需要 |
+| 数据目录 | 默认 `~/.dsh/memex`，可通过 `dataDir` 修改 |
+| 依赖 | `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-llm`、`@deepseek-ai/schemastery` 由 DSH/宿主提供；`package.json` 已声明为 optional peerDependencies |
+
+> 如果 profile 里同时启用了其他记忆插件，建议先禁用它们，避免两套记忆同时注入。Memex 自身不依赖其他记忆插件。
+
+## 2. 安装方式
+
+### 方式 A：从目录安装（推荐）
+
+1. 拿到发布包目录（例如 `memex-0.1.0/`，或从 tarball 解压）。
+2. 在 DSH 中打开 **Plugins** → **Add plugin**，选择该目录。
+3. 在 Plugins 列表确认 `memex` 行已启用。
+4. 新建一个会话；旧会话的工具列表可能不会刷新。
+
+### 方式 B：使用 `plugin_manager`
+
+在有 `plugin_manager` 工具的 DSH 会话中，传入该目录的**绝对路径**：
+
+```text
+plugin_manager action="install_bundle" target="<绝对路径>/memex-0.1.0"
+```
+
+如果安装返回 `application: applied`，说明已生效。若返回 `incompatible-version`，检查 DSH 版本是否在 `engines.dsh` 范围内；不要跳过版本检查。
+
+### 方式 C：tarball
+
+`release/memex-0.1.0.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
+
+```powershell
+tar -xzf memex-0.1.0.tgz
+```
+
+然后按方式 A/B 安装解压出的 `package/` 目录。不要直接修改 profile 的 `package.json` 或 `cordis.patch.yml`。
+
+## 3. 启用后验证
+
+新建会话后，检查：
+
+1. 工具列表中存在 `memex_status`、`memex_index`、`memex_search`、`memex_patch`、`memex_distill` 等 14 个 `memex_*` 工具；
+2. skill 目录中存在 `memex-memory`；
+3. 会话指令中出现 `[MEMEX]` section；
+4. 调用：
+
+```text
+memex_status
+memex_metrics
+memex_cleanup
+```
+
+预期 `memex_status` 显示 `storageMode=json-file`、`dataDir`、profile/L1 预算和记录数。
+
+## 4. 配置
+
+插件行 id 是 `memex`。常用配置：
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `dataDir` | `""` → `~/.dsh/memex` | 本地 JSON 存储目录 |
+| `profileMaxChars` | `1500` | profile section 最大字符数 |
+| `l1MaxChars` | `3000` | L1 索引最大字符数（硬上限 5000） |
+| `l1MaxGrowth` | `20` | L1 单次净增上限 |
+| `requireEvidence` | `true` | distill 来源写入必须有 evidence |
+| `injectDirtyHint` | `true` | 每轮结束后是否注入一条短提醒 |
+| `requireApprovalForProfile` | `true` | profile 写入是否审批 |
+| `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 通过 `tools/pre-execute` 请求宿主审批 |
+| `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |
+| `staleDays` | `90` | cleanup 的过期阈值 |
+| `auditRetention` | `10000` | audit 保留条数 |
+
+配置应通过 DSH 的配置编辑流程写入，不要直接手工改 profile 的 `cordis.patch.yml`。
+
+## 5. 数据与备份
+
+- 默认存储：`~/.dsh/memex/store.json`。
+- 导出：调用 `memex_export`，默认写到 `<dataDir>/exports/memex-export-<timestamp>.json`。
+- 导入 GA 记忆：`memex_import` 默认 `dry_run=true`，只预览；`dry_run=false` 才写入。
+- 卸载/停用：在 Plugins 中禁用 `memex` 行；如需清除数据，备份后删除 `~/.dsh/memex`。
+- 不要同时运行 GA 的 scheduler/L4 进程写同一批记忆；Memex 是唯一记忆权威。
+
+## 6. 常见问题
+
+### 插件激活失败：`Cannot find package '@deepseek-ai/schemastery'`
+
+说明插件加载器没有把宿主提供的 `@deepseek-ai/schemastery` 暴露给该 bundle。检查：
+
+- 安装方式是否把 `package.json` 一起带上了（不能只复制 `index.js`）；
+- DSH 版本是否在 `engines.dsh` 范围；
+- 是否使用 `plugin_manager install_bundle` / **Add plugin** 安装，而不是手工拷贝到 profile 目录。
+
+### 插件激活失败：`unsupported JSON schema ... additionalProperties`
+
+这是工具 schema 校验错误；请使用本发布包中的完整 `lib/tools.js`，不要使用旧版或自行删改 schema。
+
+### `[MEMEX]` section 没有出现
+
+- 确认插件行 `memex` 已启用；
+- 新开会话（旧会话可能保留旧工具/section 快照）；
+- 如果 profile/L1 为空，section 内容可能很少或为空；先调用 `memex_profile`/`memex_patch` 写入内容。
+
+### 子 Agent 不能写记忆
+
+这是预期行为。子 Agent 只能读/调用 `memex_distill`；父 Agent 负责 `memex_patch`/`memex_commit`。需要放开时把 `subagentWrites` 设为 `true`，但不建议在生产中这样做。
+
+## 7. 已知限制（0.1.0）
+
+- 存储是单个本地 JSON 文件，不是数据库；多进程并发写未验证。
+- `memex_search` 是关键词检索，不是语义/向量检索。
+- `memex_distill` 基于显式 marker（`Rule:`/`Decision:`/`Fact:`/`Note:`/`SOP:`/`Conclusion:`），不是 LLM 总结。
+- 没有 UI；是 Host-only bundle。
+- `profileApproval: host` 依赖宿主审批支持；当前测试会话禁用了审批提示，因此该路径只做了 kernel 测试。
+- 真实父 Agent 的 `memex_commit` 工具调用、真实 goals/schedule/workflow 任务、session fork/replay 尚未做端到端验证。
+
+## 8. 发布/校验命令
+
+在插件源码目录执行：
+
+```powershell
+node scripts/verify-runtime.mjs
+npm pack --dry-run
+```
+
+生成可分发目录与 tarball：
+
+```powershell
+node scripts/package.mjs
+```
+
+产物默认在当前仓库的 `release/` 下（`memex-0.1.0/` 与 `memex-0.1.0.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。

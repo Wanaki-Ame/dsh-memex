@@ -1,0 +1,67 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const failures = []
+const check = (condition, message) => {
+  if (!condition) failures.push(message)
+}
+
+function nodeAtLeast(target) {
+  const current = process.versions.node.split('.').map(Number)
+  const wanted = target.split('.').map(Number)
+  for (let i = 0; i < 3; i++) {
+    if ((current[i] ?? 0) > (wanted[i] ?? 0)) return true
+    if ((current[i] ?? 0) < (wanted[i] ?? 0)) return false
+  }
+  return true
+}
+
+const pkgPath = path.join(root, 'package.json')
+const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
+check(nodeAtLeast('22.19.0'), `Node ${process.versions.node} is below 22.19.0`)
+check(pkg.name === 'dsh-memex', `unexpected package name: ${pkg.name}`)
+check(pkg.type === 'module', 'package.json type must be module')
+check(pkg.engines?.dsh === '^0.3.0-rc.2', 'engines.dsh must match the tested DSH 0.3.x line')
+check(pkg.dsh?.bundle?.patch === './cordis.patch.yml', 'missing dsh.bundle.patch')
+check(pkg.exports?.['.'] === './index.js', 'missing . export')
+check(pkg.files?.includes('index.js') && pkg.files?.includes('lib'), 'files must include runtime files')
+
+const required = [
+  'index.js', 'lib/config.js', 'lib/kernel.js', 'lib/store.js', 'lib/tools.js', 'lib/util.js',
+  'cordis.patch.yml', 'skills/memex-memory.md', 'locale/en.json', 'locale/zh.json', 'icon.svg',
+  'README.md', 'INSTALL.md', 'LICENSE', 'CHANGELOG.md', 'scripts/package.mjs', 'scripts/verify-runtime.mjs',
+]
+for (const file of required) check(fs.existsSync(path.join(root, file)), `missing ${file}`)
+
+const patch = fs.readFileSync(path.join(root, 'cordis.patch.yml'), 'utf8')
+check(/id:\s*memex\b/.test(patch), 'cordis.patch.yml must insert id: memex')
+check(patch.includes(pkg.name), `cordis.patch.yml must reference ${pkg.name}`)
+
+const runtimeFiles = ['index.js', ...fs.readdirSync(path.join(root, 'lib')).filter(f => f.endsWith('.js')).map(f => `lib/${f}`)]
+const imports = new Set()
+for (const file of runtimeFiles) {
+  const text = fs.readFileSync(path.join(root, file), 'utf8')
+  for (const match of text.matchAll(/from\s+['"](@deepseek-ai\/[^'"]+)['"]/g)) imports.add(match[1])
+  check(!/mnemon/i.test(text), `${file} references Mnemon; Memex must be self-contained`)
+}
+for (const dep of imports) check(Boolean(pkg.peerDependencies?.[dep]), `import ${dep} is not declared as a peer dependency`)
+
+const locales = ['en', 'zh']
+for (const locale of locales) {
+  const file = path.join(root, 'locale', `${locale}.json`)
+  if (!fs.existsSync(file)) continue
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'))
+  check(typeof data.meta?.title === 'string' && data.meta.title.length > 0, `${locale} locale missing meta.title`)
+  check(typeof data.meta?.description === 'string' && data.meta.description.length > 0, `${locale} locale missing meta.description`)
+}
+
+if (failures.length > 0) {
+  console.error('Memex runtime verification failed:')
+  for (const failure of failures) console.error(`- ${failure}`)
+  process.exit(1)
+}
+
+console.log(`Memex runtime OK: ${pkg.name}@${pkg.version}, Node ${process.versions.node}, DSH ${pkg.engines.dsh}`)
+console.log(`Peer dependencies provided by host: ${[...imports].join(', ') || '(none)'}`)

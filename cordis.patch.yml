@@ -1,0 +1,15 @@
+# Insert the Memex host plugin. Disable the `memex` row in Plugins to unload
+# its tools, prompt sections, skill, and event listeners.
+- insert:
+    - id: memex
+      name: dsh-memex
+      config:
+        dataDir: ''
+        profileMaxChars: 1500
+        l1MaxChars: 3000
+        l1MaxGrowth: 20
+        requireEvidence: true
+        injectDirtyHint: true
+        requireApprovalForProfile: true
+        profileApproval: arg
+        subagentWrites: false

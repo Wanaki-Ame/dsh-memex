@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Memex",
+    "description": "DSH 自带长期记忆与自进化：profile/L1 热记忆、带证据的 L2/L3 记录、关键词检索、审计，以及可选的 goals/schedule/subagent 集成。记忆由插件本地保存，不依赖任何外部记忆服务。"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Memex",
+    "description": "Self-contained long-term memory and self-evolution for DSH: profile/L1 hot memory, evidence-backed L2/L3 records, keyword search, audit, and optional goals/schedule/subagent integration. Memory is stored locally by the plugin; no external memory service is required."
+  }
+}

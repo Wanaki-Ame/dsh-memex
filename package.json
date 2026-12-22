@@ -1,0 +1,61 @@
+{
+  "name": "dsh-memex",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Memex：DeepSeek Harness 的自带长期记忆与自进化插件。",
+  "license": "MIT",
+  "author": "Wanaki-Ame",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Wanaki-Ame/dsh-memex.git"
+  },
+  "homepage": "https://github.com/Wanaki-Ame/dsh-memex#readme",
+  "bugs": {
+    "url": "https://github.com/Wanaki-Ame/dsh-memex/issues"
+  },
+  "keywords": ["deepseek-harness", "dsh", "dsh-plugin", "memory", "memex"],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "skills",
+    "locale",
+    "scripts",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "INSTALL.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "check": "node scripts/verify-runtime.mjs",
+    "pack:local": "node scripts/package.mjs",
+    "prepack": "node scripts/verify-runtime.mjs"
+  },
+  "engines": {
+    "node": ">=22.19.0",
+    "dsh": "^0.3.0-rc.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.2 <0.4.0-0",
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-llm": { "optional": true },
+    "@deepseek-ai/dsh-tools": { "optional": true },
+    "@deepseek-ai/schemastery": { "optional": true }
+  }
+}
