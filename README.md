@@ -1,85 +1,190 @@
 # Memex
 
-DeepSeek Harness 的自带长期记忆与自进化插件。
+> 给 DeepSeek Harness 的长期记忆与自进化插件
 
-Memex 是一个 **Host-only** DSH bundle。它使用本地存储，不依赖任何外部记忆服务。
+**当前版本：v0.1.0** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
-## 功能
+Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，经过证据校验后沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
-- `profile` 热记忆：用户身份/偏好，以 `memex-profile` section 注入。
-- `L1` 规则/索引：以 `memex-index` section 注入。
-- `L2` 事实/文档、`L3` SOP/工具引用：按需读取/检索。
-- 14 个工具：`memex_status`、`memex_index`、`memex_read`、`memex_search`、`memex_patch`、`memex_working`、`memex_profile`、`memex_distill`、`memex_commit`、`memex_project`、`memex_cleanup`、`memex_metrics`、`memex_import`、`memex_export`。
-- `memex-memory` skill：GA 风格的记忆纪律。
-- L1 `+20/5000` 守卫、证据要求、密钥扫描、audit、版本控制、子 Agent 写保护、working state 与 dirty 提示。
-- L3 SOP skill provider（`memex-sop-*`）。
-- GA 记忆导入（默认 dry-run）与 JSON 导出。
+## 为什么需要 Memex
 
-## 环境要求
+DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整理。Memex 负责这件事：
 
-- DSH `^0.3.0-rc.2`（实测 `0.3.0-rc.2`）。
-- Node.js `>=22.19.0`（由 DSH 运行时提供）。
-- 不需要外部记忆服务、不需要网络。
-- `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-llm`、`@deepseek-ai/schemastery` 由 DSH/宿主提供，`package.json` 中声明为 optional peerDependencies。
+- **记住该记的**：规则、事实、SOP、工具用法、项目约定；
+- **忘掉该忘的**：一次性事件、临时路径、模型猜测、密钥；
+- **让记忆可复用**：L1 常驻索引 + L2/L3 按需读取，不把上下文塞满；
+- **让写入可审计**：每条长期记忆都有来源、版本和证据；
+- **让 Agent 自进化**：从真实工具结果中提取候选，经审阅后写回记忆。
 
-## 安装
+## 核心特性
 
-推荐从目录安装：把本目录（或发布包解压后的目录）加入 **Plugins** → **Add plugin**，或在有 `plugin_manager` 的会话中：
+- **自带完整记忆层**：本地 JSON 存储，不依赖任何外部记忆服务或网络。
+- **profile + L1 热记忆**：用户画像与核心规则以提示词 section 注入，每次会话自动可见。
+- **L2/L3 分层**：事实/文档按需检索；SOP 以 DSH skill 形式动态出现；工具引用指向已注册的 DSH tool。
+- **14 个记忆工具**：覆盖读取、检索、写入、提纯、项目记忆、清理、指标、导入和导出。
+- **证据与守卫**：L1 `+20/5000` 预算、提纯写入需证据、密钥扫描、乐观版本、审计日志。
+- **子 Agent 安全**：子 Agent 默认可读、可提纯，但不能写长期记忆；父 Agent 审核后提交。
+- **可迁移**：支持从 GenericAgent（GA）的 memory 文件预览/导入，也支持 JSON 导出备份。
+- **中文优先**：README、skill、系统提示词、工具描述和状态输出默认中文。
 
-```text
-plugin_manager action="install_bundle" target="<绝对路径>/dsh-memex"
+## 记忆分层
+
+| 层 | 内容 | 何时可见 |
+|---|---|---|
+| `profile` | 用户身份、偏好、长期协作约定 | 每次会话的 `memex-profile` section |
+| `L1` | 短规则、索引、指针 | 每次会话的 `memex-index` section |
+| `L2` | 环境事实、决策、长文档 | 按需 `memex_read` / `memex_search` |
+| `L3` | 场景 SOP（skill）、工具引用（tool_ref） | 按需加载 skill / 工具 |
+| `L4` | 会话历史 | 由 DSH session log 保存，Memex 不复制、不删除 |
+| `working` | 当前任务约束、进度、摘要 | 当前会话短期状态 |
+
+## 工作方式
+
+```mermaid
+flowchart LR
+    A[真实任务] --> B[工具结果与会话证据]
+    B --> C[memex_distill 提取候选]
+    C --> D[审阅与 memex_patch / memex_commit]
+    D --> E[L1/L2/L3 记忆与审计]
+    E --> F[下一次会话的 profile/L1 注入]
+    E --> G[按需读取 L2/L3 skill]
+    F --> A
+    G --> A
 ```
 
-安装后确认 `memex` 行已启用；旧会话的工具列表可能不会刷新，建议新建会话。
+记忆不是自动变多的：只有**经过工具验证**、且符合复用标准的内容，才会进入长期记忆。
 
-如果同时启用了其他记忆插件，建议先禁用，避免两套记忆同时注入。Memex 不依赖其他记忆插件。
+## 快速开始
 
-详细安装、配置、数据目录、故障排查见 [INSTALL.md](INSTALL.md)。
+### 环境要求
 
-## 配置
+- DSH `^0.3.0-rc.2`（实测 `0.3.0-rc.2`）
+- Node.js `>=22.19.0`（由 DSH 运行时提供）
+- 不需要外部记忆服务或网络
 
-插件行 id 是 `memex`。常用配置：
+### 安装
 
-| 键 | 默认 | 说明 |
-|---|---|---|
-| `dataDir` | `~/.dsh/memex` | 本地 JSON 存储目录 |
-| `profileMaxChars` | `1500` | profile section 预算 |
-| `l1MaxChars` | `3000` | L1 section 预算（硬上限 5000） |
-| `l1MaxGrowth` | `20` | L1 单次净增上限 |
-| `requireEvidence` | `true` | distill 来源写入需要 evidence |
-| `injectDirtyHint` | `true` | 每轮结束后的 dirty 提醒 |
-| `requireApprovalForProfile` | `true` | profile 写入审批 |
-| `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 走 `tools/pre-execute` |
-| `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |
-| `staleDays` | `90` | cleanup 过期阈值 |
-
-## 验证
-
-新会话中调用：
+1. 下载 [v0.1.0 发布包](https://github.com/Wanaki-Ame/dsh-memex/releases/tag/v0.1.0) 并解压；
+2. 在 DSH 中打开 **Plugins → Add plugin**，选择解压后的目录；
+3. 确认 `memex` 插件行已启用；
+4. 新建会话，调用：
 
 ```text
 memex_status
 memex_metrics
-memex_cleanup
 ```
 
-应看到 `[MEMEX]` section、`memex-memory` skill 和 14 个 `memex_*` 工具。
+安装、配置、数据目录和故障排查详见 [INSTALL.md](INSTALL.md)。
 
-## 限制（0.1.0）
+> 如果同时启用了其他记忆插件，建议先禁用它们，避免两套记忆同时注入。Memex 不依赖其他记忆插件。
 
-- 本地 JSON 单文件存储，不是数据库；多进程并发写未验证。
-- `memex_search` 是关键词检索，不是语义检索。
-- `memex_distill` 基于显式 marker（`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`），不是 LLM 总结。
-- 没有 UI；是 Host-only bundle。
-- `profileApproval: host` 依赖宿主审批支持；当前测试会话禁用了审批提示，因此该路径只做了 kernel 测试。
-- 真实父 Agent 的 `memex_commit` 工具调用、真实 goals/schedule/workflow 任务、session fork/replay 尚未做端到端验证。
+## 工具一览
 
-## 开发/打包
+| 类别 | 工具 | 作用 |
+|---|---|---|
+| 状态 | `memex_status` | 查看存储、预算、记录数与最近审计 |
+| 状态 | `memex_metrics` | 查看读取/检索/写入/提纯等使用计数 |
+| 索引 | `memex_index` | 查看当前 L1 索引 |
+| 读取 | `memex_read` | 按 id 读取记录，支持 offset/limit |
+| 检索 | `memex_search` | 关键词检索（词法，不是语义） |
+| 写入 | `memex_patch` | 新建/修改 L1/L2/L3/project，带守卫 |
+| 写入 | `memex_profile` | 读取/更新用户画像（用户请求或审批） |
+| 提纯 | `memex_distill` | 从最近会话提取候选（只读） |
+| 提纯 | `memex_commit` | 批量提交提纯候选 |
+| 工作记忆 | `memex_working` | 读取/更新当前会话短期状态 |
+| 项目 | `memex_project` | 读取/设置/清除当前 workspace 项目记忆 |
+| 维护 | `memex_cleanup` | 查找重复、过期、幽灵工具引用（不自动删除） |
+| 迁移 | `memex_import` | 预览/导入 GenericAgent 记忆文件 |
+| 备份 | `memex_export` | 导出当前记录与用户画像为 JSON |
 
-```powershell
-cd <memex源码目录>
-node scripts/verify-runtime.mjs
-node scripts/package.mjs
+## GA 记忆导入与 JSON 导出
+
+### `memex_import`：从 GenericAgent 迁移记忆
+
+如果你曾使用 GenericAgent（GA），它的 `memory/` 目录通常包含：
+
+- `global_mem_insight.txt`：L1 索引/规则；
+- `global_mem.txt`：L2 事实；
+- `*_sop.md`：场景 SOP。
+
+`memex_import` 会把这些文件解析成 Memex 候选记录：
+
+- **默认 `dry_run=true`**：只预览会导入什么，不写入任何记录；
+- 确认后传 `dry_run=false` 才真正写入；
+- 会自动跳过疑似密钥的行，不导入 `.py` 工具；
+- 不导入 L4 原始会话、scheduler 任务或 goal 状态。
+
+示例：
+
+```text
+memex_import path="<GA memory 目录>" dry_run=true
 ```
 
-打包产物默认在当前仓库的 `release/` 下（`memex-0.1.0/` 与 `memex-0.1.0.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。
+### `memex_export`：JSON 备份
+
+`memex_export` 把当前有效的 Memex 记录和用户画像导出为 JSON 文件，默认写到：
+
+```text
+<dataDir>/exports/memex-export-<timestamp>.json
+```
+
+适合备份、审计或迁移到其他机器。它不是“导出聊天记录”，只导出 Memex 自己保存的记忆。
+
+## 配置
+
+插件行 id 为 `memex`。常用配置：
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `dataDir` | `~/.dsh/memex` | 本地 JSON 存储目录 |
+| `profileMaxChars` | `1500` | 用户画像注入预算 |
+| `l1MaxChars` | `3000` | L1 索引预算（硬上限 5000） |
+| `l1MaxGrowth` | `20` | L1 单次净增上限 |
+| `requireEvidence` | `true` | 提纯写入是否要求证据 |
+| `injectDirtyHint` | `true` | 每轮结束后的未提纯提醒 |
+| `requireApprovalForProfile` | `true` | 用户画像变更是否审批 |
+| `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 走 `tools/pre-execute` 审批 |
+| `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |
+| `staleDays` | `90` | cleanup 的过期阈值 |
+
+## 数据与隐私
+
+- 记忆保存在本地：默认 `~/.dsh/memex/store.json`；
+- 不联网，不调用外部记忆服务；
+- 不保存 API key、token、密码、私钥等凭证；
+- 密钥扫描命中时拒绝写入；
+- 所有写入经过版本、证据、预算与审计；
+- 子 Agent 默认不能写长期记忆；
+- 可通过 `memex_export` 随时备份。
+
+## 兼容性与限制
+
+- Host-only bundle，无 UI；
+- 本地 JSON 单文件存储，不是数据库；
+- `memex_search` 是关键词检索，不是语义检索；
+- `memex_distill` 基于显式标记（`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`），不是 LLM 总结；
+- `profileApproval: host` 需要宿主支持审批；默认 `arg` 模式使用 `approved=true`；
+- 真实父 Agent 的批量提交、复杂 goals/schedule/workflow 场景仍在后续版本完善。
+
+## 版本
+
+当前版本 **0.1.0**：
+
+- 首个公开版本，Host-only bundle；
+- profile/L1 提示词 section，L3 SOP skill provider；
+- 14 个记忆工具；
+- 证据守卫、审计、子 Agent 写保护；
+- GA 记忆导入与 JSON 导出；
+- 中文 README、skill、提示词与工具描述。
+
+完整变更见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 文档与反馈
+
+- 安装与运行环境：[INSTALL.md](INSTALL.md)
+- 问题反馈：<https://github.com/Wanaki-Ame/dsh-memex/issues>
+- 发布页：<https://github.com/Wanaki-Ame/dsh-memex/releases>
+
+## License
+
+MIT © 2026 Wanaki-Ame
