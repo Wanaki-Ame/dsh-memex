@@ -172,24 +172,27 @@ MCP 客户端配置示例：
 
 ### 记忆整理提醒
 
-默认开启，按 DSH 的 **step** 计数（对应 GA 的 turn）：
+默认开启，按 DSH 的 **step** 计数：
 
 ```yaml
 reminder:
   enabled: true
   onTurnEnd: true
+  oncePerConversation: true
   everySteps: 15
   minSteps: 10
   projects:
     - workspacePath: "E:\\Codex\\GA"
       enabled: true
       onTurnEnd: true
+      oncePerConversation: true
       everySteps: 10
       minSteps: 8
 ```
 
 - 任务完成（`turn/end` 且 `completed`）且本轮 step 数 ≥ `minSteps`、有工具结果时提醒；
 - 或累计 `everySteps` 个 step 时提醒；
+- 默认 `oncePerConversation: true`：每个会话最多提醒一次；关闭后按 `everySteps` / `onTurnEnd` 重复提醒；
 - 提醒只注入一条 user 消息，提示模型执行 `memex_distill` + `memex_commit`，不会自动写入，也不会额外调用模型；
 - 模型调用过 `memex_distill` / `memex_commit` / `memex_patch` / `memex_import` 后计数重置；
 - `projects` 按 workspace 路径覆盖全局设置；`enabled: false` 可单独关闭某个项目；
