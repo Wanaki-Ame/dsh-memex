@@ -44,7 +44,13 @@ export function apply(ctx, raw) {
 
   const store = new MemexStore(config, ctx.logger)
   const kernel = new MemexKernel(store, config, ctx, ctx.logger)
-  registerWebApi(ctx, { store, kernel, config, logger: ctx.logger })
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['webServer'], scope => {
+      registerWebApi(scope, { store, kernel, config, logger: ctx.logger, webServer: scope.webServer })
+    })
+  } else {
+    registerWebApi(ctx, { store, kernel, config, logger: ctx.logger })
+  }
 
   const skillPath = new URL('./skills/memex-memory.md', import.meta.url)
   const skillText = fs.readFileSync(skillPath, 'utf8')
