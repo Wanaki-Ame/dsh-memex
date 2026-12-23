@@ -9,6 +9,12 @@
         l1MaxChars: 3000
         l1MaxGrowth: 20
         requireEvidence: true
+        reminder:
+          enabled: true
+          onTurnEnd: true
+          everySteps: 15
+          minSteps: 10
+          projects: []
         injectDirtyHint: true
         requireApprovalForProfile: true
         profileApproval: arg

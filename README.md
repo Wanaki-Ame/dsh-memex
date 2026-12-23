@@ -26,6 +26,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **子 Agent 安全**：子 Agent 默认可读、可提纯，但不能写长期记忆；父 Agent 审核后提交。
 - **可迁移**：支持从 GenericAgent（GA）的 memory 文件预览/导入，也支持 JSON 导出备份。
 - **可视化面板**：会话标题栏的“记忆”按钮打开面板，可查看全部记忆与状态，并手动新增、编辑、删除。
+- **记忆整理提醒**：任务完成或超过 N 个 step 时提醒模型 distill + commit，可按项目配置频率，面板可编辑。
 - **MCP 适配**：内置 `memex-mcp` stdio MCP 服务，可把同一套记忆能力接入其他 MCP 客户端。
 
 ## 记忆分层
@@ -104,6 +105,7 @@ memex_metrics
 
 - **记忆** tab：查看用户画像和全部记忆记录；支持新增、编辑、删除记录，以及修改/清空用户画像；
 - **状态** tab：查看 L1/L2/L3/项目数量、预算、工作记忆、项目记忆、使用计数和最近审计；工作记忆的 `summary` 按 Markdown 渲染（标题、列表、加粗、行内代码、链接、代码块等），长内容默认折叠，可点击“展开全部”；
+- **提醒** tab：可视化编辑记忆整理提醒的全局设置和项目覆盖，可保存或恢复插件默认；
 - 所有手动修改都按用户操作记录审计；L1 预算、密钥扫描、画像长度等守卫仍然生效；
 - 数据来自本地 `~/.dsh/memex/store.json`，与 Agent 工具、MCP 服务共用同一份存储。
 
@@ -161,11 +163,37 @@ MCP 客户端配置示例：
 | `l1MaxChars` | `3000` | L1 索引预算（硬上限 5000） |
 | `l1MaxGrowth` | `20` | L1 单次净增上限 |
 | `requireEvidence` | `true` | 提纯写入是否要求证据 |
+| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`everySteps`、`minSteps`、`projects` |
 | `injectDirtyHint` | `true` | `memex_distill` 找到未提交候选时注入提醒 |
 | `requireApprovalForProfile` | `true` | 用户画像变更是否审批 |
 | `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 走 `tools/pre-execute` 审批 |
 | `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |
 | `staleDays` | `90` | cleanup 的过期阈值 |
+
+### 记忆整理提醒
+
+默认开启，按 DSH 的 **step** 计数（对应 GA 的 turn）：
+
+```yaml
+reminder:
+  enabled: true
+  onTurnEnd: true
+  everySteps: 15
+  minSteps: 10
+  projects:
+    - workspacePath: "E:\\Codex\\GA"
+      enabled: true
+      onTurnEnd: true
+      everySteps: 10
+      minSteps: 8
+```
+
+- 任务完成（`turn/end` 且 `completed`）且本轮 step 数 ≥ `minSteps`、有工具结果时提醒；
+- 或累计 `everySteps` 个 step 时提醒；
+- 提醒只注入一条 user 消息，提示模型执行 `memex_distill` + `memex_commit`，不会自动写入，也不会额外调用模型；
+- 模型调用过 `memex_distill` / `memex_commit` / `memex_patch` / `memex_import` 后计数重置；
+- `projects` 按 workspace 路径覆盖全局设置；`enabled: false` 可单独关闭某个项目；
+- 面板“提醒”页可可视化编辑并保存；保存后写入本地 store，覆盖插件配置默认值，可“恢复插件默认”。
 
 ## GA 记忆导入与 JSON 导出
 

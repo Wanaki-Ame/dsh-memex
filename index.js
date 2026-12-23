@@ -6,7 +6,15 @@ import { MemexStore } from './lib/store.js'
 import { MemexKernel } from './lib/kernel.js'
 import { createTools } from './lib/tools.js'
 import { registerWebApi } from './lib/web-api.js'
-import { isChildAgent, skillNameForRecord, summarizeAssistantText, textOfContent } from './lib/util.js'
+import {
+  buildReminderText,
+  resolveEffectiveReminder,
+  resolveProjectIdentity,
+  resolveReminderSettings,
+  shouldRemindBySteps,
+  shouldRemindOnTurnEnd,
+} from './lib/reminder.js'
+import { isChildAgent, now, skillNameForRecord, summarizeAssistantText, textOfContent } from './lib/util.js'
 
 export const name = 'memex'
 
@@ -25,6 +33,19 @@ export const Config = z.object({
   maxReadChars: z.number().default(12000).description('memex_read 默认返回的最大字符数。'),
   searchMaxResults: z.number().default(20).description('memex_search 默认最大返回条数。'),
   staleDays: z.number().default(90).description('cleanup 判定过期的天数。'),
+  reminder: z.object({
+    enabled: z.boolean().default(true).description('是否启用记忆整理提醒。'),
+    onTurnEnd: z.boolean().default(true).description('任务完成（turn/end completed）时是否提醒。'),
+    everySteps: z.number().default(15).description('每 N 个 step 提醒一次；0 表示关闭按步数提醒。'),
+    minSteps: z.number().default(10).description('少于 N 个 step 不提醒。'),
+    projects: z.array(z.any()).default([]).description('按项目覆盖：workspacePath/projectId 及 enabled/onTurnEnd/everySteps/minSteps。'),
+  }).default({
+    enabled: true,
+    onTurnEnd: true,
+    everySteps: 15,
+    minSteps: 10,
+    projects: [],
+  }).description('记忆整理提醒设置；面板“提醒”页可编辑。'),
   injectDirtyHint: z.boolean().default(true).description('memex_distill 找到未提交候选时是否注入一条短提醒。'),
   requireEvidence: z.boolean().default(true).description('提纯写入 L2/L3/project 时是否要求 evidence。'),
   requireApprovalForProfile: z.boolean().default(true).description('用户画像变更是否需要审批。'),
@@ -142,17 +163,45 @@ export function apply(ctx, raw) {
     }
   })
 
+  function reminderFor(session) {
+    const settings = resolveReminderSettings(config, store)
+    const project = resolveProjectIdentity(ctx, session)
+    return resolveEffectiveReminder(settings, project)
+  }
+
   ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next()
     if (!decision || decision.kind === 'reject' || payload?.signal?.aborted) return decision
     const sessionId = payload?.agent?.session?.id
-    if (!sessionId || !config.injectDirtyHint) return decision
+    if (!sessionId) return decision
     const state = store.getWorking(sessionId)
-    if (!state.dirty || state.hintShown) return decision
-    store.markHintShown(sessionId)
+    if (config.injectDirtyHint && state.dirty && !state.hintShown) {
+      store.markHintShown(sessionId)
+      const message = createUserMessage({
+        content: [{ type: 'text', text: '[Memex] 本会话有尚未提交的记忆候选。如果任务产生了可复用、已验证的知识，请使用 memex_patch 或 memex_commit；否则忽略本提示。' }],
+        source: { kind: 'memex', form: 'notice', summary: '未提交记忆' },
+      })
+      return { ...decision, messages: [...(decision.messages ?? []), message] }
+    }
+    if (isChildAgent(payload?.agent)) return decision
+    const effective = reminderFor(payload.agent.session)
+    const reminder = state.reminder ?? {}
+    if ((!effective.enabled || !effective.onTurnEnd) && reminder.pendingTurnEnd) {
+      store.updateReminder(sessionId, { pendingTurnEnd: false })
+    }
+    const dueTurnEnd = effective.enabled && effective.onTurnEnd && reminder.pendingTurnEnd === true
+    const dueSteps = shouldRemindBySteps(reminder, effective)
+    if (!dueTurnEnd && !dueSteps) return decision
+    const reason = dueTurnEnd ? 'turn-end' : 'steps'
+    const text = buildReminderText({
+      reason,
+      steps: reminder.stepsSinceReminder ?? 0,
+      turnSteps: reminder.turnSteps ?? 0,
+    })
+    store.markReminderShown(sessionId, { turn: reminder.currentTurn ?? 0 })
     const message = createUserMessage({
-      content: [{ type: 'text', text: '[Memex] 本会话有尚未提交的记忆候选。如果任务产生了可复用、已验证的知识，请使用 memex_patch 或 memex_commit；否则忽略本提示。' }],
-      source: { kind: 'memex', form: 'notice', summary: '未提交记忆' },
+      content: [{ type: 'text', text }],
+      source: { kind: 'memex', form: 'notice', summary: '记忆整理提醒' },
     })
     return { ...decision, messages: [...(decision.messages ?? []), message] }
   }, { prepend: true })
@@ -176,6 +225,39 @@ export function apply(ctx, raw) {
         store.setWorking(sessionId, { summary })
       }
       return
+    }
+    if (isChildAgent({ session })) return
+    if (event.type === 'turn/start') {
+      store.updateReminder(sessionId, {
+        currentTurn: Number(event.data?.turn) || 0,
+        turnSteps: 0,
+        turnHadToolResult: false,
+        turnStartedAt: now(),
+      })
+      return
+    }
+    if (event.type === 'step/start') {
+      const reminder = store.getReminder(sessionId)
+      store.updateReminder(sessionId, {
+        currentTurn: Number(event.data?.turn) || reminder.currentTurn || 0,
+        turnSteps: (reminder.turnSteps ?? 0) + 1,
+        stepsSinceReminder: (reminder.stepsSinceReminder ?? 0) + 1,
+      })
+      return
+    }
+    if (event.type === 'tool/result') {
+      store.updateReminder(sessionId, { turnHadToolResult: true })
+      return
+    }
+    if (event.type === 'turn/end') {
+      const reason = event.data?.reason?.kind
+      if (reason !== 'completed') return
+      const effective = reminderFor(session)
+      const reminder = store.getReminder(sessionId)
+      const currentTurn = Number(event.data?.turn) || reminder.currentTurn || 0
+      if (shouldRemindOnTurnEnd(reminder, effective, currentTurn)) {
+        store.updateReminder(sessionId, { pendingTurnEnd: true })
+      }
     }
   })
 

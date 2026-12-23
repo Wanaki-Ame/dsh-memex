@@ -70,6 +70,7 @@ memex_cleanup
 | `l1MaxChars` | `3000` | L1 索引最大字符数（硬上限 5000） |
 | `l1MaxGrowth` | `20` | L1 单次净增上限 |
 | `requireEvidence` | `true` | distill 来源写入必须有 evidence |
+| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`everySteps`、`minSteps`、`projects` |
 | `injectDirtyHint` | `true` | `memex_distill` 找到未提交候选时是否注入短提醒 |
 | `requireApprovalForProfile` | `true` | profile 写入是否审批 |
 | `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 通过 `tools/pre-execute` 请求宿主审批 |
@@ -78,6 +79,31 @@ memex_cleanup
 | `auditRetention` | `10000` | audit 保留条数 |
 
 配置应通过 DSH 的配置编辑流程写入，不要直接手工改 profile 的 `cordis.patch.yml`。
+
+### 记忆整理提醒
+
+默认开启，按 DSH `step` 计数（对应 GA 的 turn）：
+
+```yaml
+reminder:
+  enabled: true
+  onTurnEnd: true
+  everySteps: 15
+  minSteps: 10
+  projects:
+    - workspacePath: "E:\\Codex\\GA"
+      enabled: true
+      onTurnEnd: true
+      everySteps: 10
+      minSteps: 8
+```
+
+- 任务完成（`turn/end` 且 `completed`）且本轮 step 数 ≥ `minSteps`、有工具结果时提醒；
+- 或累计 `everySteps` 个 step 时提醒；
+- 提醒只注入一条 user 消息，提示模型执行 `memex_distill` + `memex_commit`，不会自动写入，也不会额外调用模型；
+- 模型调用过 `memex_distill` / `memex_commit` / `memex_patch` / `memex_import` 后计数重置；
+- `projects` 按 workspace 路径覆盖全局设置；`enabled: false` 可单独关闭某个项目；
+- 面板“提醒”页可可视化编辑并保存；保存后写入本地 store，覆盖插件配置默认值，可“恢复插件默认”。
 
 ## 5. 数据与备份
 
@@ -93,6 +119,7 @@ memex_cleanup
 
 - **记忆**：查看/编辑/新增/删除 L1/L2/L3/项目记忆，编辑或清空用户画像；
 - **状态**：查看记录数、预算、工作记忆、项目记忆、使用计数和最近审计；工作记忆 `summary` 以 Markdown 渲染，长内容可展开全部；
+- **提醒**：可视化编辑记忆整理提醒的全局设置和项目覆盖，保存或恢复插件默认；
 - 手动修改使用用户来源并写入审计；L1 预算、密钥扫描、画像长度等守卫仍然生效；
 - 面板读写 `/memex/api/*`，与 DSH 工具、MCP 服务共用同一个 `dataDir`。
 

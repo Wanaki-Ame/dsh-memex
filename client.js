@@ -80,6 +80,13 @@ window.__ModuleLoader__.load({
 .memex-input:focus,.memex-select:focus,.memex-textarea:focus{border-color:var(--dsw-alias-brand-primary)}
 .memex-textarea{resize:vertical;min-height:70px}
 .memex-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.memex-check{display:flex;align-items:center;gap:6px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary);cursor:pointer}
+.memex-check input{accent-color:var(--dsw-alias-brand-primary)}
+.memex-project-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:10px 0;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.memex-project-row:last-child{border-bottom:0}
+.memex-project-row .memex-field{flex:1 1 110px;margin-bottom:0}
+.memex-project-row .memex-project-path{flex:2 1 220px}
+.memex-project-row .memex-btn{align-self:flex-end}
 .memex-record{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base);padding:10px 12px}
 .memex-record-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .memex-record-head strong{font-size:13px;overflow-wrap:anywhere}
@@ -485,6 +492,105 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function ReminderPanel({ data, draft, onChange, onSave, onReset, saving }) {
+      const settings = draft ?? data?.reminder?.settings ?? {}
+      const projects = Array.isArray(settings.projects) ? settings.projects : []
+      const update = (key, value) => onChange({ ...settings, [key]: value })
+      const updateProject = (index, patch) => {
+        const next = projects.map((project, projectIndex) => (
+          projectIndex === index ? { ...project, ...patch } : project
+        ))
+        onChange({ ...settings, projects: next })
+      }
+      const addProject = () => {
+        onChange({
+          ...settings,
+          projects: [...projects, { workspacePath: '', enabled: true, onTurnEnd: true }],
+        })
+      }
+      const removeProject = index => {
+        onChange({ ...settings, projects: projects.filter((_, projectIndex) => projectIndex !== index) })
+      }
+      const boolValue = value => (value === undefined ? '' : String(value))
+      const setBool = (index, key, value) => updateProject(index, { [key]: value === '' ? undefined : value === 'true' })
+      const setNumber = (index, key, value) => updateProject(index, { [key]: value === '' ? undefined : Number(value) })
+
+      return h('div', { className: 'memex-stack' },
+        h('div', { className: 'memex-card' },
+          h('div', { className: 'memex-card-head' },
+            h('h3', null, '记忆整理提醒'),
+            h('span', { className: 'memex-muted' }, data?.reminder?.source === 'store' ? '面板设置' : '插件配置默认值'),
+          ),
+          h('p', { className: 'memex-muted', style: { marginTop: 0 } }, '提醒只提示模型执行 memex_distill + memex_commit，不会自动写入记忆，也不会额外调用模型。'),
+          h('div', { className: 'memex-row', style: { marginBottom: 10 } },
+            h('label', { className: 'memex-check' },
+              h('input', { type: 'checkbox', checked: settings.enabled !== false, onChange: event => update('enabled', event.target.checked) }),
+              '启用提醒',
+            ),
+            h('label', { className: 'memex-check' },
+              h('input', { type: 'checkbox', checked: settings.onTurnEnd !== false, onChange: event => update('onTurnEnd', event.target.checked) }),
+              '任务完成时提醒',
+            ),
+          ),
+          h('div', { className: 'memex-row' },
+            h('div', { className: 'memex-field', style: { flex: '1 1 160px' } },
+              h('label', null, '每 N 个 step 提醒'),
+              h('input', { className: 'memex-input', type: 'number', min: 0, max: 1000, value: settings.everySteps ?? '', onChange: event => update('everySteps', event.target.value === '' ? 0 : Number(event.target.value)) }),
+            ),
+            h('div', { className: 'memex-field', style: { flex: '1 1 160px' } },
+              h('label', null, '少于 N 步不提醒'),
+              h('input', { className: 'memex-input', type: 'number', min: 0, max: 1000, value: settings.minSteps ?? '', onChange: event => update('minSteps', event.target.value === '' ? 0 : Number(event.target.value)) }),
+            ),
+          ),
+          h('p', { className: 'memex-muted', style: { margin: '0 0 8px' } }, '按 step 计数（对应 GA 的 turn）；everySteps 设为 0 可关闭按步数提醒。'),
+        ),
+        h('div', { className: 'memex-card' },
+          h('div', { className: 'memex-card-head' },
+            h('h3', null, `项目覆盖（${projects.length}）`),
+            h('button', { type: 'button', className: 'memex-btn', onClick: addProject }, '添加项目覆盖'),
+          ),
+          h('p', { className: 'memex-muted', style: { marginTop: 0 } }, '按 workspace 路径匹配；留空字段继承全局设置。'),
+          projects.length === 0
+            ? h('div', { className: 'memex-empty' }, '暂无项目覆盖，所有项目使用全局设置。')
+            : projects.map((project, index) => h('div', { className: 'memex-project-row', key: index },
+                h('div', { className: 'memex-field memex-project-path' },
+                  h('label', null, 'Workspace 路径'),
+                  h('input', { className: 'memex-input', value: project.workspacePath ?? '', placeholder: 'E:\\Codex\\GA', onChange: event => updateProject(index, { workspacePath: event.target.value }) }),
+                ),
+                h('div', { className: 'memex-field' },
+                  h('label', null, '启用'),
+                  h('select', { className: 'memex-select', value: boolValue(project.enabled), onChange: event => setBool(index, 'enabled', event.target.value) },
+                    h('option', { value: '' }, '继承'),
+                    h('option', { value: 'true' }, '开启'),
+                    h('option', { value: 'false' }, '关闭'),
+                  ),
+                ),
+                h('div', { className: 'memex-field' },
+                  h('label', null, '完成时提醒'),
+                  h('select', { className: 'memex-select', value: boolValue(project.onTurnEnd), onChange: event => setBool(index, 'onTurnEnd', event.target.value) },
+                    h('option', { value: '' }, '继承'),
+                    h('option', { value: 'true' }, '开启'),
+                    h('option', { value: 'false' }, '关闭'),
+                  ),
+                ),
+                h('div', { className: 'memex-field' },
+                  h('label', null, '每 N step'),
+                  h('input', { className: 'memex-input', type: 'number', min: 0, max: 1000, value: project.everySteps ?? '', placeholder: '继承', onChange: event => setNumber(index, 'everySteps', event.target.value) }),
+                ),
+                h('div', { className: 'memex-field' },
+                  h('label', null, '最少 step'),
+                  h('input', { className: 'memex-input', type: 'number', min: 0, max: 1000, value: project.minSteps ?? '', placeholder: '继承', onChange: event => setNumber(index, 'minSteps', event.target.value) }),
+                ),
+                h('button', { type: 'button', className: 'memex-btn memex-btn-danger', onClick: () => removeProject(index) }, '移除'),
+              )),
+        ),
+        h('div', { className: 'memex-row' },
+          h('button', { type: 'button', className: 'memex-btn memex-btn-primary', disabled: saving, onClick: onSave }, saving ? '保存中…' : '保存提醒设置'),
+          h('button', { type: 'button', className: 'memex-btn', disabled: saving, onClick: onReset }, '恢复插件默认'),
+        ),
+      )
+    }
+
     function Overlay() {
       const open = usePanelOpen()
       const [data, setData] = React.useState(null)
@@ -493,6 +599,7 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = React.useState('')
       const [tab, setTab] = React.useState('memories')
       const [profileDraft, setProfileDraft] = React.useState('')
+      const [reminderDraft, setReminderDraft] = React.useState(null)
       const [editing, setEditing] = React.useState(null)
       const [editError, setEditError] = React.useState('')
       const [saving, setSaving] = React.useState(false)
@@ -504,6 +611,7 @@ window.__ModuleLoader__.load({
           const next = await request('/state')
           setData(next)
           setProfileDraft(next.profile?.content ?? '')
+          setReminderDraft(next.reminder?.settings ?? null)
         } catch (err) {
           setError(err?.message ?? String(err))
         } finally {
@@ -600,6 +708,45 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function saveReminder() {
+        if (!reminderDraft) return
+        const invalid = (reminderDraft.projects ?? []).some(project => (
+          !String(project.workspacePath ?? '').trim() && !String(project.projectId ?? '').trim()
+        ))
+        if (invalid) {
+          setError('项目覆盖需要填写 workspace 路径')
+          return
+        }
+        setSaving(true)
+        setError('')
+        setNotice('')
+        try {
+          await request('/reminder', 'POST', { settings: reminderDraft })
+          await refresh()
+          setNotice('提醒设置已保存')
+        } catch (err) {
+          setError(err?.message ?? String(err))
+        } finally {
+          setSaving(false)
+        }
+      }
+
+      async function resetReminder() {
+        if (!window.confirm('恢复插件默认提醒设置？')) return
+        setSaving(true)
+        setError('')
+        setNotice('')
+        try {
+          await request('/reminder', 'DELETE')
+          await refresh()
+          setNotice('已恢复插件默认提醒设置')
+        } catch (err) {
+          setError(err?.message ?? String(err))
+        } finally {
+          setSaving(false)
+        }
+      }
+
       const records = data?.records ?? []
       const activeCount = records.filter(record => record.status !== 'archived').length
       const profileChars = profileDraft.length
@@ -629,6 +776,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'memex-tabs', role: 'tablist' },
           h('button', { type: 'button', role: 'tab', className: 'memex-tab', 'aria-selected': tab === 'memories', onClick: () => setTab('memories') }, `记忆（${activeCount}）`),
           h('button', { type: 'button', role: 'tab', className: 'memex-tab', 'aria-selected': tab === 'status', onClick: () => setTab('status') }, '状态'),
+          h('button', { type: 'button', role: 'tab', className: 'memex-tab', 'aria-selected': tab === 'reminder', onClick: () => setTab('reminder') }, '提醒'),
         ),
         h('div', { className: 'memex-body' },
           error ? h('div', { className: 'memex-notice memex-notice-error', role: 'alert' }, error) : null,
@@ -681,6 +829,14 @@ window.__ModuleLoader__.load({
               )),
           ) : null,
           data && tab === 'status' ? h(StatusPanel, { data }) : null,
+          data && tab === 'reminder' ? h(ReminderPanel, {
+            data,
+            draft: reminderDraft,
+            onChange: value => { setError(''); setNotice(''); setReminderDraft(value) },
+            onSave: saveReminder,
+            onReset: resetReminder,
+            saving,
+          }) : null,
         ),
       ),
       ),
