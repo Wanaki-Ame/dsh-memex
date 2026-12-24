@@ -17,7 +17,7 @@
 
 ### 方式 A：从目录安装（推荐）
 
-1. 拿到发布包目录（例如 `memex-0.1.4/`，或从 tarball 解压）。
+1. 拿到发布包目录（例如 `memex-0.1.5/`，或从 tarball 解压）。
 2. 在 DSH 中打开 **Plugins** → **Add plugin**，选择该目录。
 3. 在 Plugins 列表确认 `memex` 行已启用。
 4. 新建一个会话；旧会话的工具列表可能不会刷新。
@@ -27,17 +27,17 @@
 在有 `plugin_manager` 工具的 DSH 会话中，传入该目录的**绝对路径**：
 
 ```text
-plugin_manager action="install_bundle" target="<绝对路径>/memex-0.1.4"
+plugin_manager action="install_bundle" target="<绝对路径>/memex-0.1.5"
 ```
 
 如果安装返回 `application: applied`，说明已生效。若返回 `incompatible-version`，检查 DSH 版本是否在 `engines.dsh` 范围内；不要跳过版本检查。
 
 ### 方式 C：tarball
 
-`release/memex-0.1.4.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
+`release/memex-0.1.5.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
 
 ```powershell
-tar -xzf memex-0.1.4.tgz
+tar -xzf memex-0.1.5.tgz
 ```
 
 然后按方式 A/B 安装解压出的 `package/` 目录。不要直接修改 profile 的 `package.json` 或 `cordis.patch.yml`。
@@ -70,7 +70,7 @@ memex_cleanup
 | `l1MaxChars` | `3000` | L1 索引最大字符数（硬上限 5000） |
 | `l1MaxGrowth` | `20` | L1 单次净增上限 |
 | `requireEvidence` | `true` | distill 来源写入必须有 evidence |
-| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`oncePerConversation`、`everySteps`、`minSteps`、`projects` |
+| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`remindersPerTurn`、`everySteps`、`minSteps`、`projects` |
 | `injectDirtyHint` | `true` | `memex_distill` 找到未提交候选时是否注入短提醒 |
 | `requireApprovalForProfile` | `true` | profile 写入是否审批 |
 | `profileApproval` | `host` | `host` 通过 `tools/pre-execute` 请求宿主审批；`arg` 仅要求 `approved=true`（非真实审批） |
@@ -101,21 +101,22 @@ memex_cleanup
 reminder:
   enabled: true
   onTurnEnd: true
-  oncePerConversation: true
+  remindersPerTurn: 1
   everySteps: 15
   minSteps: 10
   projects:
     - workspacePath: "D:\\Workspace\\example-project"
       enabled: true
       onTurnEnd: true
-      oncePerConversation: true
+      remindersPerTurn: 1
       everySteps: 10
       minSteps: 8
 ```
 
+- **按用户问题（turn）重新计数**：每次用户发送新问题，`step` 计数与提醒次数都会重置；不是整个会话只提醒一次；
 - 任务完成（`turn/end` 且 `completed`）且本轮 step 数 ≥ `minSteps`、有工具结果时提醒；
-- 或累计 `everySteps` 个 step 时提醒；
-- 默认 `oncePerConversation: true`：每个会话最多提醒一次；关闭后按 `everySteps` / `onTurnEnd` 重复提醒；
+- 或本轮累计 `everySteps` 个 step 时提醒；
+- `remindersPerTurn` 默认 `1`：每次用户问题最多提醒 1 次；可选 `2/3/5`，设为 `0` 表示不限次数；`onTurnEnd` 与 `everySteps` 共用这个次数上限；
 - 提醒只注入一条 user 消息，提示模型执行 `memex_distill` + `memex_commit`，不会自动写入，也不会额外调用模型；
 - 模型调用过 `memex_distill` / `memex_commit` / `memex_patch` / `memex_import` 后计数重置；
 - `projects` 按 workspace 路径覆盖全局设置；`enabled: false` 可单独关闭某个项目；
@@ -221,4 +222,4 @@ npm pack --dry-run
 node scripts/package.mjs
 ```
 
-产物默认在当前仓库的 `release/` 下（`memex-0.1.4/` 与 `memex-0.1.4.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。
+产物默认在当前仓库的 `release/` 下（`memex-0.1.5/` 与 `memex-0.1.5.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。

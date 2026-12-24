@@ -2,7 +2,7 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.1.4** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.1.5** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
 Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，在可校验证据支持时沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
@@ -166,7 +166,7 @@ MCP 客户端配置示例：
 | `l2MaxBytes` | `30720` | L2 同 scope（fact + doc）字节上限 |
 | `projectMaxChars` | `8000` | project scope 内容字符上限 |
 | `requireEvidence` | `true` | 提纯写入是否要求证据 |
-| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`oncePerConversation`、`everySteps`、`minSteps`、`projects` |
+| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`remindersPerTurn`、`everySteps`、`minSteps`、`projects` |
 | `injectDirtyHint` | `true` | `memex_distill` 找到未提交候选时注入提醒 |
 | `requireApprovalForProfile` | `true` | 用户画像变更是否审批 |
 | `profileApproval` | `host` | `host` 走 `tools/pre-execute` 审批；`arg` 仅要求 `approved=true`（非真实审批） |
@@ -188,21 +188,22 @@ MCP 客户端配置示例：
 reminder:
   enabled: true
   onTurnEnd: true
-  oncePerConversation: true
+  remindersPerTurn: 1
   everySteps: 15
   minSteps: 10
   projects:
     - workspacePath: "D:\\Workspace\\example-project"
       enabled: true
       onTurnEnd: true
-      oncePerConversation: true
+      remindersPerTurn: 1
       everySteps: 10
       minSteps: 8
 ```
 
+- **按用户问题（turn）重新计数**：每次用户发送新问题，`step` 计数与提醒次数都会重置；不是整个会话只提醒一次；
 - 任务完成（`turn/end` 且 `completed`）且本轮 step 数 ≥ `minSteps`、有工具结果时，在下一次模型调用前提醒；
-- 或累计 `everySteps` 个 step 时提醒；
-- 默认 `oncePerConversation: true`：每个会话最多提醒一次；关闭后按 `everySteps` / `onTurnEnd` 重复提醒；
+- 或本轮累计 `everySteps` 个 step 时提醒；
+- `remindersPerTurn` 默认 `1`：每次用户问题最多提醒 1 次；可选 `2/3/5`，设为 `0` 表示不限次数；`onTurnEnd` 与 `everySteps` 共用这个次数上限；
 - 提醒只注入一条 user 消息，提示模型执行 `memex_distill` + `memex_commit`，不会自动写入，也不会额外调用模型；
 - 模型调用过 `memex_distill` / `memex_commit` / `memex_patch` / `memex_import` 后计数重置；
 - `projects` 按 workspace 路径覆盖全局设置；`enabled: false` 可单独关闭某个项目；
@@ -267,7 +268,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 ## 版本
 
-当前版本 **0.1.4**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复与 0.1.4 面板/迁移修复）：
+当前版本 **0.1.5**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复与 0.1.5 按问题计数提醒）：
 
 - Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；

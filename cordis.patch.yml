@@ -14,7 +14,7 @@
         reminder:
           enabled: true
           onTurnEnd: true
-          oncePerConversation: true
+          remindersPerTurn: 1
           everySteps: 15
           minSteps: 10
           projects: []

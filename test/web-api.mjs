@@ -59,7 +59,7 @@ try {
     settings: {
       enabled: false,
       onTurnEnd: true,
-      oncePerConversation: false,
+      remindersPerTurn: 2,
       everySteps: 7,
       minSteps: 3,
       projects: [{ workspacePath: 'D:\\Workspace\\example-project', enabled: true, everySteps: 5 }],
@@ -67,7 +67,7 @@ try {
   })
   assert.equal(reminder.status, 200)
   assert.equal(reminder.json.settings.enabled, false)
-  assert.equal(reminder.json.settings.oncePerConversation, false)
+  assert.equal(reminder.json.settings.remindersPerTurn, 2)
   assert.equal(reminder.json.settings.everySteps, 7)
   assert.equal(reminder.json.settings.projects.length, 1)
   assert.equal(reminder.json.source, 'store')

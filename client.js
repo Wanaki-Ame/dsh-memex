@@ -520,6 +520,7 @@ window.__ModuleLoader__.load({
       const settings = draft ?? data?.reminder?.settings ?? {}
       const projects = Array.isArray(settings.projects) ? settings.projects : []
       const update = (key, value) => onChange({ ...settings, [key]: value })
+      const perTurnOptions = [[1, '1 次'], [2, '2 次'], [3, '3 次'], [5, '5 次'], [0, '不限']]
       const updateProject = (index, patch) => {
         const next = projects.map((project, projectIndex) => (
           projectIndex === index ? { ...project, ...patch } : project
@@ -555,9 +556,13 @@ window.__ModuleLoader__.load({
               h('input', { type: 'checkbox', checked: settings.onTurnEnd !== false, onChange: event => update('onTurnEnd', event.target.checked) }),
               '任务完成时提醒',
             ),
-            h('label', { className: 'memex-check' },
-              h('input', { type: 'checkbox', checked: settings.oncePerConversation !== false, onChange: event => update('oncePerConversation', event.target.checked) }),
-              '每次对话只提醒一次',
+          ),
+          h('div', { className: 'memex-row', style: { marginBottom: 10 } },
+            h('div', { className: 'memex-field', style: { flex: '0 1 220px' } },
+              h('label', null, '每次用户提问最多提醒次数（更换问题后重新计数）'),
+              h('select', { className: 'memex-select', value: String(settings.remindersPerTurn ?? 1), onChange: event => update('remindersPerTurn', Number(event.target.value)) },
+                perTurnOptions.map(([value, label]) => h('option', { key: value, value: String(value) }, label)),
+              ),
             ),
           ),
           h('div', { className: 'memex-row' },
@@ -570,7 +575,7 @@ window.__ModuleLoader__.load({
               h('input', { className: 'memex-input', type: 'number', min: 0, max: 1000, value: settings.minSteps ?? '', onChange: event => update('minSteps', event.target.value === '' ? 0 : Number(event.target.value)) }),
             ),
           ),
-          h('p', { className: 'memex-muted', style: { margin: '0 0 8px' } }, '按 step 计数；everySteps 设为 0 可关闭按步数提醒。'),
+          h('p', { className: 'memex-muted', style: { margin: '0 0 8px' } }, '按 step 计数；每次用户发送新问题后 step 计数与提醒次数重置。everySteps 设为 0 可关闭按步数提醒。'),
         ),
         h('div', { className: 'memex-card' },
           h('div', { className: 'memex-card-head' },
@@ -602,11 +607,14 @@ window.__ModuleLoader__.load({
                   ),
                 ),
                 h('div', { className: 'memex-field' },
-                  h('label', null, '每次对话一次'),
-                  h('select', { className: 'memex-select', value: boolValue(project.oncePerConversation), onChange: event => setBool(index, 'oncePerConversation', event.target.value) },
+                  h('label', null, '每次提问最多提醒'),
+                  h('select', { className: 'memex-select', value: project.remindersPerTurn === undefined ? '' : String(project.remindersPerTurn), onChange: event => setNumber(index, 'remindersPerTurn', event.target.value) },
                     h('option', { value: '' }, '继承'),
-                    h('option', { value: 'true' }, '开启'),
-                    h('option', { value: 'false' }, '关闭'),
+                    h('option', { value: '1' }, '1 次'),
+                    h('option', { value: '2' }, '2 次'),
+                    h('option', { value: '3' }, '3 次'),
+                    h('option', { value: '5' }, '5 次'),
+                    h('option', { value: '0' }, '不限'),
                   ),
                 ),
                 h('div', { className: 'memex-field' },

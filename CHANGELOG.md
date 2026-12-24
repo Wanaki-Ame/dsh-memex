@@ -1,5 +1,13 @@
 # 变更记录
 
+## 0.1.5 — 2026-12-24
+
+- **提醒语义修正**：`oncePerConversation` 改为按用户问题（turn）计数的 `remindersPerTurn`，每次用户发送新问题重置 step 计数与提醒次数；默认每个问题最多提醒 1 次，可选 2/3/5 或 `0` 不限。
+- `turn/start` 重置 `stepsSinceReminder`、`remindersThisTurn`、`remindedOnce`；`turn-end` 投递的提醒不占用新问题的提醒次数。
+- `shouldRemindBySteps` / `shouldRemindOnTurnEnd` 改为按 `remindersThisTurn` 判定，不再使用会话级 `remindedOnce` 阻断。
+- 面板提醒页改用“每次用户提问最多提醒次数”下拉（全局与项目覆盖），并更新 README/INSTALL 说明。
+- 兼容旧配置：`oncePerConversation: true` 迁移为 `remindersPerTurn: 1`，`false` 迁移为 `0`（不限）。
+
 ## 0.1.4 — 2026-12-24
 
 - **面板新增记忆修复**：层级和类型联动（L1→rule/index、L2→fact/doc、L3→sop/tool_ref）；切换层级自动落到合法类型，新增时不再提供 `project` 层；修复 L2 选 `rule` 触发 `BAD_KIND` 的问题。

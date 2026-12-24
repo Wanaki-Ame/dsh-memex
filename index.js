@@ -39,14 +39,14 @@ export const Config = z.object({
   reminder: z.object({
     enabled: z.boolean().default(true).description('是否启用记忆整理提醒。'),
     onTurnEnd: z.boolean().default(true).description('任务完成（turn/end completed）时是否提醒。'),
-    oncePerConversation: z.boolean().default(true).description('每个会话最多提醒一次；关闭后按 everySteps/onTurnEnd 重复提醒。'),
+    remindersPerTurn: z.number().default(1).description('每次用户发送问题（每个 turn）最多提醒次数；默认 1，0 表示不限。'),
     everySteps: z.number().default(15).description('每 N 个 step 提醒一次；0 表示关闭按步数提醒。'),
     minSteps: z.number().default(10).description('少于 N 个 step 不提醒。'),
-    projects: z.array(z.any()).default([]).description('按项目覆盖：workspacePath/projectId 及 enabled/onTurnEnd/everySteps/minSteps。'),
+    projects: z.array(z.any()).default([]).description('按项目覆盖：workspacePath/projectId 及 enabled/onTurnEnd/remindersPerTurn/everySteps/minSteps。'),
   }).default({
     enabled: true,
     onTurnEnd: true,
-    oncePerConversation: true,
+    remindersPerTurn: 1,
     everySteps: 15,
     minSteps: 10,
     projects: [],
@@ -253,7 +253,10 @@ export function apply(ctx, raw) {
         ? (reminder.pendingTurnEndSteps ?? reminder.turnSteps ?? 0)
         : (reminder.turnSteps ?? 0),
     })
-    pendingReminderMarks.set(sessionId, { turn: reminder.currentTurn ?? 0 })
+    pendingReminderMarks.set(sessionId, {
+      turn: reminder.currentTurn ?? 0,
+      countThisTurn: reason !== 'turn-end',
+    })
     const message = createUserMessage({
       content: [{ type: 'text', text }],
       source: { kind: 'memex', form: 'notice', summary: '记忆整理提醒' },
@@ -287,6 +290,9 @@ export function apply(ctx, raw) {
         turnSteps: 0,
         turnHadToolResult: false,
         turnStartedAt: now(),
+        stepsSinceReminder: 0,
+        remindersThisTurn: 0,
+        remindedOnce: false,
       })
       return
     }
@@ -294,7 +300,7 @@ export function apply(ctx, raw) {
       const pendingMark = pendingReminderMarks.get(sessionId)
       if (pendingMark) {
         pendingReminderMarks.delete(sessionId)
-        store.markReminderShown(sessionId, { turn: pendingMark.turn })
+        store.markReminderShown(sessionId, { turn: pendingMark.turn, countThisTurn: pendingMark.countThisTurn })
       }
       const reminder = store.getReminder(sessionId)
       store.updateReminder(sessionId, {
