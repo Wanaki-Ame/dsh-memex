@@ -70,8 +70,15 @@ export function apply(ctx, raw) {
   }
 
   const store = new MemexStore(config, ctx.logger)
-  const prunedWorking = store.pruneWorking()
-  if (prunedWorking.length > 0) ctx.logger.info?.(`memex: pruned ${prunedWorking.length} stale working session(s)`)
+  store.migrate()
+  try {
+    const prunedWorking = store.pruneWorking()
+    if (prunedWorking.length > 0) ctx.logger.info?.(`memex: pruned ${prunedWorking.length} stale working session(s)`)
+  } catch (error) {
+    ctx.logger.warn?.(`memex: working prune failed: ${error?.message ?? error}`)
+  }
+  const corruptFiles = store.corruptFiles()
+  if (corruptFiles.length > 0) ctx.logger.warn?.(`memex: found ${corruptFiles.length} quarantined store file(s): ${corruptFiles.join(', ')}`)
   const kernel = new MemexKernel(store, config, ctx, ctx.logger)
   if (typeof ctx.inject === 'function') {
     ctx.inject(['webServer'], scope => {
