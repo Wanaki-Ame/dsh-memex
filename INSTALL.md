@@ -70,13 +70,16 @@ memex_cleanup
 | `l1MaxChars` | `3000` | L1 索引最大字符数（硬上限 5000） |
 | `l1MaxGrowth` | `20` | L1 单次净增上限 |
 | `requireEvidence` | `true` | distill 来源写入必须有 evidence |
-| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`everySteps`、`minSteps`、`projects` |
+| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`oncePerConversation`、`everySteps`、`minSteps`、`projects` |
 | `injectDirtyHint` | `true` | `memex_distill` 找到未提交候选时是否注入短提醒 |
 | `requireApprovalForProfile` | `true` | profile 写入是否审批 |
-| `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 通过 `tools/pre-execute` 请求宿主审批 |
+| `profileApproval` | `host` | `host` 通过 `tools/pre-execute` 请求宿主审批；`arg` 仅要求 `approved=true`（非真实审批） |
 | `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |
 | `staleDays` | `90` | cleanup 的过期阈值 |
 | `auditRetention` | `10000` | audit 保留条数 |
+| `workingMaxChars` | `2000` | working 的 key_info/summary 单字段上限 |
+| `workingMaxSessions` | `50` | working 最多保留会话数 |
+| `workingTtlDays` | `30` | working 会话过期天数；0 表示不按时间清理 |
 
 配置应通过 DSH 的配置编辑流程写入，不要直接手工改 profile 的 `cordis.patch.yml`。
 
@@ -154,8 +157,8 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 说明：
 
 - `--data-dir` 省略时使用 `MEMEX_DATA_DIR`，再回退到 `~/.dsh/memex`；
-- MCP 模式下 `profileApproval` 固定为 `arg`，`memex_profile` 写入需要显式 `approved=true`；
-- MCP 进程与 DSH 插件共用本地 JSON 存储，避免同时写入同一份数据目录；
+- MCP 模式下 `memex_profile` 只读，写入被禁用；修改画像请在 DSH 面板或审批流程中完成；
+- MCP 进程与 DSH 插件共用本地 JSON 存储，**不要同时写入**同一份数据目录；
 - MCP 不提供 `memex_distill`，请使用 `memex_patch` 或 `memex_commit` 写入。
 
 ## 8. 常见问题
@@ -180,16 +183,16 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 
 ### 子 Agent 不能写记忆
 
-这是预期行为。子 Agent 只能读/调用 `memex_distill`；父 Agent 负责 `memex_patch`/`memex_commit`。需要放开时把 `subagentWrites` 设为 `true`，但不建议在生产中这样做。
+这是预期行为。子 Agent 的工具会被限制，内核也会拒绝写路径；父 Agent 负责 `memex_patch`/`memex_commit`。需要放开时把 `subagentWrites` 设为 `true`，但不建议在生产中这样做。
 
-## 9. 已知限制（0.1.0）
+## 9. 已知限制（0.1.x）
 
-- 存储是单个本地 JSON 文件，不是数据库；多进程并发写未验证。
+- 存储是单个本地 JSON 文件，不是数据库；**不支持多进程并发写**，不要同时运行 DSH 与 MCP 写同一 dataDir。
 - `memex_search` 是关键词检索，不是语义/向量检索。
 - `memex_distill` 基于显式 marker（`Rule:`/`Decision:`/`Fact:`/`Note:`/`SOP:`/`Conclusion:`），不是 LLM 总结。
 - Web 面板只在 DSH Web 会话内可用；headless/CLI 场景使用工具或 MCP。
-- `profileApproval: host` 依赖宿主审批支持；当前测试会话禁用了审批提示，因此该路径只做了 kernel 测试。
-- 真实父 Agent 的 `memex_commit` 工具调用、真实 goals/schedule/workflow 任务、session fork/replay 尚未做端到端验证。
+- `profileApproval` 默认 `host`，依赖宿主审批支持；`arg` 模式只是要求 `approved=true`，不是真实审批。
+- 真实父 Agent 的 `memex_commit` 工具调用、MCP 与 DSH 同时写、session fork/replay 尚未做端到端验证。
 
 ## 10. 发布/校验命令
 
@@ -197,6 +200,7 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 
 ```powershell
 node scripts/verify-runtime.mjs
+npm test
 npm pack --dry-run
 ```
 

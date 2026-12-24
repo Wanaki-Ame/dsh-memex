@@ -18,5 +18,8 @@
           projects: []
         injectDirtyHint: true
         requireApprovalForProfile: true
-        profileApproval: arg
+        profileApproval: host
         subagentWrites: false
+        workingMaxChars: 2000
+        workingMaxSessions: 50
+        workingTtlDays: 30

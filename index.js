@@ -6,6 +6,7 @@ import { MemexStore } from './lib/store.js'
 import { MemexKernel } from './lib/kernel.js'
 import { createTools } from './lib/tools.js'
 import { registerWebApi } from './lib/web-api.js'
+import { buildPromptSections } from './lib/prompt.js'
 import {
   buildReminderText,
   resolveEffectiveReminder,
@@ -51,9 +52,12 @@ export const Config = z.object({
   injectDirtyHint: z.boolean().default(true).description('memex_distill 找到未提交候选时是否注入一条短提醒。'),
   requireEvidence: z.boolean().default(true).description('提纯写入 L2/L3/project 时是否要求 evidence。'),
   requireApprovalForProfile: z.boolean().default(true).description('用户画像变更是否需要审批。'),
-  profileApproval: z.union([z.const('arg'), z.const('host')]).default('arg').description('画像审批模式：arg 要求 approved=true；host 走 tools/pre-execute 的 ask。'),
+  profileApproval: z.union([z.const('arg'), z.const('host')]).default('host').description('画像审批模式：host 走 tools/pre-execute 的 ask；arg 仅要求 approved=true（非真实审批）。'),
   subagentWrites: z.boolean().default(false).description('是否允许子 Agent 写 Memex 记忆。'),
   auditRetention: z.number().default(10000).description('审计最多保留条数。'),
+  workingMaxChars: z.number().default(2000).description('working 的 key_info/summary 单字段最大字符数；超过截断。'),
+  workingMaxSessions: z.number().default(50).description('working 最多保留的会话数；超过按更新时间裁剪。'),
+  workingTtlDays: z.number().default(30).description('working 会话过期天数；0 表示不按时间清理。'),
   profileSectionOrder: z.number().default(0).description('用户画像 section 的 order；0 表示自动。'),
   indexSectionOrder: z.number().default(0).description('L1 section 的 order；0 表示自动。'),
 })
@@ -66,6 +70,15 @@ export function apply(ctx, raw) {
   }
 
   const store = new MemexStore(config, ctx.logger)
+  store.migrate()
+  try {
+    const prunedWorking = store.pruneWorking()
+    if (prunedWorking.length > 0) ctx.logger.info?.(`memex: pruned ${prunedWorking.length} stale working session(s)`)
+  } catch (error) {
+    ctx.logger.warn?.(`memex: working prune failed: ${error?.message ?? error}`)
+  }
+  const corruptFiles = store.corruptFiles()
+  if (corruptFiles.length > 0) ctx.logger.warn?.(`memex: found ${corruptFiles.length} quarantined store file(s): ${corruptFiles.join(', ')}`)
   const kernel = new MemexKernel(store, config, ctx, ctx.logger)
   if (typeof ctx.inject === 'function') {
     ctx.inject(['webServer'], scope => {
@@ -91,7 +104,7 @@ export function apply(ctx, raw) {
     return {
       name: 'memex-sops',
       async list() {
-        const records = store.activeRecords('L3').filter(record => record.kind === 'sop')
+        const records = store.visibleSkillRecords()
         return {
           complete: true,
           candidates: records.map((record, index) => ({
@@ -109,7 +122,13 @@ export function apply(ctx, raw) {
       },
       async get(candidate) {
         const record = store.getRecord(candidate.locator)
-        if (!record || record.status === 'archived' || record.kind !== 'sop') return undefined
+        if (
+          !record
+          || record.status === 'archived'
+          || record.kind !== 'sop'
+          || record.sensitivity === 'private'
+          || (record.scope ?? 'global') !== 'global'
+        ) return undefined
         return { ...candidate, content: String(record.content ?? '') }
       },
     }
@@ -131,23 +150,9 @@ export function apply(ctx, raw) {
   const profileOrder = config.profileSectionOrder || baseOrder + 1
   const indexOrder = config.indexSectionOrder || baseOrder + 2
 
-  ctx.effect(() => ctx.systemPrompt.section({
-    name: 'memex-profile',
-    order: profileOrder,
-    // DSH trims each section's boundary whitespace; a zero-width guard keeps
-    // the newline that separates this block from the next section.
-    text: () => {
-      const text = store.renderProfile()
-      return text ? `${text}\n\u200B` : ''
-    },
-  }))
-  ctx.effect(() => ctx.systemPrompt.section({
-    name: 'memex-index',
-    order: indexOrder,
-    // Keep the prompt section stable across L2/L3 record changes; version and
-    // counts remain available through memex_index and status.
-    text: () => `${store.renderIndex({ includeMeta: false }).text}\n\u200B`,
-  }))
+  for (const section of buildPromptSections(store, { profileOrder, indexOrder })) {
+    ctx.effect(() => ctx.systemPrompt.section(section))
+  }
 
   for (const tool of createTools(kernel, store, config)) {
     ctx.effect(() => ctx.tools.register(tool))
@@ -156,9 +161,15 @@ export function apply(ctx, raw) {
   ctx.on('agent/created', ({ agent }) => {
     const sessionId = agent?.session?.id
     if (sessionId) store.ensureWorking(sessionId)
-    if (isChildAgent(agent) && !config.subagentWrites && agent?.ctx?.effect) {
+    if (isChildAgent(agent) && !config.subagentWrites) {
       try {
-        agent.ctx.effect(() => ctx.tools.restrict({ deny: ['memex_patch', 'memex_profile'] }))
+        const deny = [
+          'memex_patch', 'memex_commit', 'memex_profile', 'memex_project',
+          'memex_working', 'memex_import', 'memex_export',
+        ]
+        const restrict = () => agent.ctx.tools.restrict({ deny })
+        if (typeof agent?.ctx?.effect === 'function') agent.ctx.effect(restrict)
+        else restrict()
       } catch (error) {
         ctx.logger.warn?.(`memex: child restriction failed: ${error?.message ?? error}`)
       }
@@ -176,6 +187,7 @@ export function apply(ctx, raw) {
     if (!decision || decision.kind === 'reject' || payload?.signal?.aborted) return decision
     const sessionId = payload?.agent?.session?.id
     if (!sessionId) return decision
+    if (isChildAgent(payload?.agent)) return decision
     const state = store.getWorking(sessionId)
     if (config.injectDirtyHint && state.dirty && !state.hintShown) {
       store.markHintShown(sessionId)
@@ -185,7 +197,6 @@ export function apply(ctx, raw) {
       })
       return { ...decision, messages: [...(decision.messages ?? []), message] }
     }
-    if (isChildAgent(payload?.agent)) return decision
     const effective = reminderFor(payload.agent.session)
     const reminder = state.reminder ?? {}
     if ((!effective.enabled || !effective.onTurnEnd) && reminder.pendingTurnEnd) {
@@ -221,9 +232,10 @@ export function apply(ctx, raw) {
     const sessionId = session?.id
     if (!sessionId || !event || typeof event !== 'object') return
     if (event.type === 'assistant/message') {
+      if (isChildAgent({ session })) return
       const text = textOfContent(event.data?.message?.content)
       if (text) {
-        const summary = summarizeAssistantText(text)
+        const summary = summarizeAssistantText(text, config.workingMaxChars)
         store.setWorking(sessionId, { summary })
       }
       return
