@@ -1,0 +1,318 @@
+# Memex
+
+[简体中文](README.md) | **English**
+
+> A long-term memory and self-evolution plugin for DeepSeek Harness
+
+**Current version: v0.2.0** · Compatible with DSH `^0.3.0-rc.2` · MIT License
+
+Memex keeps DSH agents from starting from zero. It distills genuinely reusable experience from a task, persists it as long-term memory when verifiable evidence supports it, and brings it back in later sessions. It is not a chat transcript: it is a layered memory system with budgets and auditing.
+
+## Why Memex
+
+DSH session logs remember one conversation, but experience across sessions needs curation. Memex handles that:
+
+- **Remember what matters**: rules, facts, SOPs, tool usage, and project conventions.
+- **Forget what should be forgotten**: one-off events, temporary paths, model guesses, and secrets.
+- **Keep memory reusable**: a resident L1 index plus on-demand L2/L3, without filling the context window.
+- **Make writes auditable**: long-term memory carries source, version, and audit entries; candidates that fail evidence verification are not injected into L1/SOP.
+- **Let agents evolve**: extract candidates from real tool results, review them, and write them back to memory.
+
+## Core features
+
+- **Complete memory stack built in**: local JSON storage; no external memory service or network required.
+- **Profile + L1 hot memory**: the user profile and core rules are injected as prompt sections and are visible in every session.
+- **L2/L3 tiers**: facts and documents are retrieved on demand; SOPs appear dynamically as DSH skills; tool references point to registered DSH tools.
+- **14 memory tools**: read, search, write, distill, project memory, cleanup, metrics, import, and export.
+- **Evidence and guards**: L1 single-patch net growth ≤20, default 3000/hard limit 5000; distill/commit verify session events, quoteHash, and candidate-content association; unverified L2 records are only marked `unverified` and never injected into L1/SOP; secret scanning, optimistic versions, and audit logs.
+- **Sub-agent safety**: sub-agents can read and distill by default, but cannot write long-term memory; both tool restrictions and kernel write-path checks enforce this.
+- **Migration friendly**: preview/import GenericAgent (GA) memory files, and export JSON backups.
+- **Visual panel**: the **Memory** button in the session header opens a panel to inspect all memories and status, and to add, edit, or delete records manually.
+- **Memory curation reminders**: remind the model to distill + commit when a task completes or after N steps; frequency can be configured per project and edited in the panel.
+- **MCP adapter**: the built-in `memex-mcp` stdio MCP server exposes the same memory to other MCP clients.
+
+## Memory layers
+
+| Layer | Content | When visible |
+|---|---|---|
+| `profile` | User identity, preferences, long-term collaboration conventions | `memex-profile` prompt section in every session |
+| `L1` | Short rules, indexes, pointers | `memex-index` prompt section in every session |
+| `L2` | Environment facts, decisions, long documents | On demand via `memex_read` / `memex_search` |
+| `L3` | Scenario SOPs (skills), tool references (`tool_ref`) | On demand as skills / tools |
+| `L4` | Session history | Stored in the DSH session log; Memex does not copy full L4 and does not store raw assistant text by default (redacted, truncated summaries can be explicitly enabled) |
+| `working` | Current task constraints, progress, summary | Short-lived session state; default per-field limit ≤2000 characters, max 50 sessions, 30-day TTL |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Real task] --> B[Tool results and session evidence]
+    B --> C[memex_distill extracts candidates]
+    C --> D[Review and memex_patch / memex_commit]
+    D --> E[L1/L2/L3 memories and audit]
+    E --> F[profile/L1 injection in later sessions]
+    E --> G[On-demand L2/L3 and skills]
+    F --> A
+    G --> A
+```
+
+Memory does not grow automatically: only content that is **verified through tools** and meets reuse criteria enters long-term memory.
+
+## Quick start
+
+### Requirements
+
+- DSH `^0.3.0-rc.2` (tested with `0.3.0-rc.2`)
+- Node.js `>=22.19.0` (provided by the DSH runtime)
+- No external memory service or network required
+
+### Installation
+
+1. Download the latest release from [Releases](https://github.com/Wanaki-Ame/dsh-memex/releases) and extract it.
+2. In DSH, open **Plugins → Add plugin** and select the extracted directory.
+3. Confirm the `memex` plugin row is enabled.
+4. Start a new session and call:
+
+```text
+memex_status
+memex_metrics
+```
+
+See [INSTALL.md](INSTALL.md) for installation, configuration, data directory, and troubleshooting details (Chinese).
+
+> If other memory plugins are enabled, disable them first so two memory systems do not inject at the same time. Memex does not depend on any other memory plugin.
+
+## Tools
+
+| Category | Tool | Purpose |
+|---|---|---|
+| Status | `memex_status` | Storage, budgets, record counts, and recent audit entries |
+| Status | `memex_metrics` | Usage counters such as reads, searches, writes, distillation, and automatic recall |
+| Index | `memex_index` | Current L1 index; `layer:"L2"` shows the L2 catalog (titles/triggers/ids, no content) |
+| Read | `memex_read` | Read a record by id, with `offset`/`limit` |
+| Search | `memex_search` | Keyword search (lexical, not semantic) |
+| Write | `memex_patch` | Create/update L1/L2/L3/project records with guards |
+| Write | `memex_profile` | Read/update the user profile (user request or approval) |
+| Distill | `memex_distill` | Extract candidates from recent session events (read-only) |
+| Distill | `memex_commit` | Commit distilled candidates in a batch |
+| Working | `memex_working` | Read/update short-term state for the current session |
+| Project | `memex_project` | Read/set/clear project memory for the current workspace |
+| Maintenance | `memex_cleanup` | Find duplicates, stale records, and ghost tool references (no automatic deletion) |
+| Migration | `memex_import` | Preview/import GenericAgent memory files |
+| Backup | `memex_export` | Export current records and the user profile as JSON |
+
+## Visual memory panel
+
+After installation, a **Memory** button appears in the session header action area (next to actions such as agent preset and terminal). Click it to open the Memex panel:
+
+- **Memory** tab: view the user profile and all memory records; add, edit, and delete records; edit or clear the profile.
+- **Status** tab: view L1/L2/L3/project counts, budgets, working memory, project memory, usage counters, and recent audits. Working `summary` is rendered as safe Markdown (headings, lists, bold, inline code, links, code blocks, and more); long content is collapsed by default with an "Expand all" button.
+- **Reminder** tab: visually edit global memory-curation reminder settings and project overrides; save or restore plugin defaults.
+- All manual changes are audited as user actions; guards such as the L1 budget, secret scanning, and profile length still apply.
+- Data comes from local `~/.dsh/memex/store.json`, shared with the agent tools and the MCP service.
+
+The panel uses DSH's session-header action and `shell.overlay`; it does not modify other plugins' DOM.
+
+## MCP adapter
+
+Memex includes a dependency-free stdio MCP server, `memex-mcp`, so Claude Desktop, Cline, other DSH sessions, or other MCP clients can read and write the same local memory.
+
+- Entry: `mcp/cli.js` (after package installation, the `memex-mcp` command is also available)
+- Protocol: JSON-RPC 2.0 over stdio (newline-delimited)
+- Tools exposed: 12, covering status, index, read, search, write, profile (read-only), project, cleanup, metrics, import, and export
+- **`memex_distill` / `memex_commit` are not exposed**: they depend on DSH session event evidence; MCP clients should use `memex_patch` directly
+- Inputs are validated against JSON Schema; each MCP connection uses its own working session; `--config` / `MEMEX_CONFIG` and `MEMEX_KNOWN_TOOLS` tool-reference validation are supported
+- Shares the same data directory as the DSH plugin, default `~/.dsh/memex`
+
+Start it with:
+
+```bash
+node <memex-dir>/mcp/cli.js --data-dir <data-dir>
+```
+
+Or with environment variables:
+
+```bash
+MEMEX_DATA_DIR=<data-dir> memex-mcp
+```
+
+Example MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "memex": {
+      "command": "node",
+      "args": ["<memex-dir>/mcp/cli.js", "--data-dir", "<data-dir>"]
+    }
+  }
+}
+```
+
+Notes:
+
+- If `--data-dir` is omitted, `MEMEX_DATA_DIR` is used, then `~/.dsh/memex`.
+- In MCP mode, `memex_profile` is read-only and writes are disabled; edit the profile in the DSH panel or approval flow.
+- The MCP process and the DSH plugin share the local JSON store; file locking and three-way merging support alternating cross-process access. Single-instance use with backups is still recommended.
+
+## Configuration
+
+The plugin row id is `memex`. Common settings:
+
+| Key | Default | Description |
+|---|---|---|
+| `dataDir` | `~/.dsh/memex` | Local JSON storage directory |
+| `profileMaxChars` | `1500` | User profile injection budget |
+| `l1MaxChars` | `3000` | L1 index budget (hard limit 5000) |
+| `l1MaxGrowth` | `20` | Maximum single-patch growth for L1 |
+| `l2MaxBytes` | `30720` | L2 per-scope (fact + doc) byte limit |
+| `projectMaxChars` | `8000` | Project-scope content character limit |
+| `requireEvidence` | `true` | Whether distillation writes require evidence |
+| `reminder` | See below | Curation reminders: `enabled`, `onTurnEnd`, `remindersPerTurn`, `everySteps`, `minSteps`, `projects` |
+| `injectDirtyHint` | `true` | Inject a hint when `memex_distill` finds uncommitted candidates |
+| `requireApprovalForProfile` | `true` | Whether profile changes require approval |
+| `profileApproval` | `host` | `host` uses `tools/pre-execute` approval; `arg` only requires `approved=true` (not real approval) |
+| `subagentWrites` | `false` | Whether sub-agents may write long-term memory |
+| `staleDays` | `90` | Staleness threshold for cleanup |
+| `workingMaxChars` | `2000` | Max characters per working `key_info`/`summary` field |
+| `workingMaxSessions` | `50` | Max retained working sessions |
+| `workingTtlDays` | `30` | Working session TTL in days; 0 disables time-based cleanup |
+| `workingCaptureSummary` | `false` | Whether to store redacted, truncated assistant text in `working.summary`; disabled by default |
+| `stateRecordLimit` | `200` | Max records per `/state` page |
+| `stateWorkingLimit` | `20` | Max working sessions per `/state` page |
+| `stateAuditLimit` | `50` | Max audit entries per `/state` page |
+| `l2CatalogEnabled` | `true` | Whether to inject the L2 catalog into the prompt (titles/triggers/ids, no content) |
+| `l2CatalogMaxItems` | `12` | Max entries in the L2 catalog |
+| `l2CatalogMaxChars` | `400` | Total character budget of the L2 catalog |
+| `l2CatalogSectionOrder` | `0` | Order of the L2 catalog section; 0 means `indexOrder+1` |
+| `l2CatalogIncludeId` | `true` | Whether catalog entries include record ids |
+| `recallEnabled` | `true` | Whether to automatically recall relevant L2 records at pre-step |
+| `recallMaxItems` | `3` | Max items per automatic recall |
+| `recallMaxChars` | `600` | Character budget per recall block |
+| `recallSnippetChars` | `120` | Max characters per recall snippet |
+| `recallMinScore` | `3` | Recall score threshold |
+| `recallContextChars` | `2000` | Max characters of recent context used for auto-recall |
+| `recallMaxPerTurn` | `2` | Max automatic recall injections per user question |
+| `recallSkipChild` | `false` | Whether to skip auto-recall for sub-agents |
+
+### Memory curation reminders
+
+Enabled by default and counted in DSH **steps**:
+
+```yaml
+reminder:
+  enabled: true
+  onTurnEnd: true
+  remindersPerTurn: 1
+  everySteps: 15
+  minSteps: 10
+  projects:
+    - workspacePath: "D:\\Workspace\\example-project"
+      enabled: true
+      onTurnEnd: true
+      remindersPerTurn: 1
+      everySteps: 10
+      minSteps: 8
+```
+
+- **Counters reset per user question (turn)**: each new user message resets both the step counter and the reminder count; this is not once per entire conversation.
+- A reminder is delivered before the next model call when a task completes (`turn/end` with `completed`), the turn used at least `minSteps` steps, and there was a tool result.
+- Or when the current turn reaches `everySteps` steps.
+- `remindersPerTurn` defaults to `1`: at most one reminder per user question. Options are `2/3/5`; `0` means unlimited. `onTurnEnd` and `everySteps` share this limit.
+- A reminder injects a single user message asking the model to run `memex_distill` + `memex_commit`; it never writes automatically and never makes an extra model call.
+- Calling `memex_distill` / `memex_commit` / `memex_patch` / `memex_import` resets the step counter.
+- `projects` overrides global settings by workspace path; `enabled: false` disables a single project.
+- `D:\Workspace\example-project` is only a placeholder; replace it with your actual workspace path.
+- The **Reminder** panel tab edits and saves these settings. Saved settings are written to the local store, override plugin config defaults, and can be restored with "Restore plugin defaults".
+
+### L2 catalog and automatic recall
+
+- **L2 catalog** is a separate prompt section, `memex-l2-catalog`: it lists global, active, non-private, non-unverified L2 titles/triggers/id (never content), default ≤12 entries and ≤400 characters; each entry shows at most the first 3 triggers (write order, most important first); an empty catalog returns an empty string and consumes no tokens; L1 budgets and `l1Chars()` are unaffected.
+- **Automatic recall** matches the recent context (current user message, recent session events, `working.keyInfo`) against global/current-project L2 on every `agent/pre-step` locally. **Terms from the latest user message and `working.keyInfo` are prioritized** (first 16), then the remaining context up to 24 terms, so long context cannot push the current question out of the term list. At most 3 items and ≤600 characters per injection, at most 2 injections per turn; the block starts with `MEMEX_DATA_NOTICE` and contains only title, id, and a redacted snippet; full content still requires `memex_read(id)`.
+- Only active, non-private, non-unverified L2 records with scope `global` or the current `project:<id>` are recalled; no cross-workspace access; no L1 or record writes (only the `recalls` metric is incremented).
+- `memex_index({layer:"L2"})` can browse the catalog at any time and returns text with the data notice plus `catalog/total/shown/truncated`; an empty catalog shows a 0-entry message rather than an empty output. `memex_search` uses CJK bigrams, English words, IP/port terms, and trigger weighting; stopwords such as `问题` or single-character queries fall back to substring matching; pure numbers such as dates, versions, and counts no longer consume recall term slots (IP/URL ports and hints such as `端口 8080`/`port: 443` are still kept); `memex_cleanup` reports L2 records without triggers/tags.
+- `memex_metrics` includes `自动召回=recalls` (auto-recall count).
+- Both features can be disabled independently with `l2CatalogEnabled:false` and `recallEnabled:false`; `recallSkipChild:true` skips sub-agent auto-recall.
+
+## GA memory import and JSON export
+
+### `memex_import`: migrate memory from GenericAgent
+
+If you have used GenericAgent (GA), its `memory/` directory usually contains:
+
+- `global_mem_insight.txt`: L1 index/rules;
+- `global_mem.txt`: L2 facts;
+- `*_sop.md`: scenario SOPs.
+
+`memex_import` parses these files into Memex candidate records:
+
+- **`dry_run=true` by default**: preview what would be imported without writing anything;
+- confirm with `dry_run=false` to actually write;
+- lines that look like secrets are skipped automatically, and `.py` tools are not imported;
+- L4 raw sessions, scheduler tasks, and goal state are not imported.
+
+Example:
+
+```text
+memex_import path="<GA memory directory>" dry_run=true
+```
+
+### `memex_export`: JSON backup
+
+`memex_export` writes current active Memex records and the user profile to a JSON file, by default:
+
+```text
+<dataDir>/exports/memex-export-<timestamp>.json
+```
+
+It is suitable for backup, audit, or migration to another machine. It does not export chat history, only memories owned by Memex.
+
+## Data and privacy
+
+- Memory is stored locally, default `~/.dsh/memex/store.json`.
+- No network access and no external memory service.
+- Long-term memory `content/title/reason/tags/triggers/evidence` and profile writes are scanned for secrets before writing.
+- Secret-scan hits reject long-term memory writes; known secret patterns in `working` are replaced with `[REDACTED]`.
+- Long-term memory writes go through versioning, evidence (for distill sources), budgets, and audit; working/reminder settings/exports have their own limits and audit coverage.
+- `memex_commit` re-verifies evidence (`eventIndex`/`toolCallId`/`quoteHash`/`quote`) against current session events and checks that candidate content is supported by the referenced message; failures do not increase metrics; unverified candidates are never injected into L1/SOP.
+- Assistant raw text is not stored by default; audit entries are redacted before writing and bounded by `auditRetention`.
+- Sub-agents cannot write long-term memory by default (tool restrictions + kernel write-path checks).
+- `private` records never enter prompt/search/skills; project-scoped L1/SOP records are not injected into global prompt/skills.
+- Back up at any time with `memex_export`.
+
+## Compatibility and limitations
+
+- The Web panel is only available inside DSH Web sessions; for headless/CLI scenarios use tools or MCP.
+- Local JSON single-file storage, not a database; writes use an owner-token file lock, three-way merge, field-level working merge, and conflict errors (`STORE_CONFLICT`/`VERSION_CONFLICT`); alternating cross-process access is supported, high-concurrency simultaneous writes are not recommended.
+- `memex_search` is keyword search, not semantic search.
+- `memex_distill` is based on explicit markers (`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`), not LLM summarization.
+- MCP does not provide `memex_distill` / `memex_commit`; `memex-mcp` shares the local JSON store with the DSH plugin.
+- `profileApproval` defaults to `host` and requires host approval support; `arg` only requires `approved=true`, which is not real approval.
+- Real parent-agent batch commits, high-concurrency simultaneous writes, and session fork/replay have not been verified end-to-end.
+
+## Version
+
+Current version **0.2.0** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, and 0.1.6/0.2.0 L2 catalog and automatic recall):
+
+- Host, Web Client, and MCP components;
+- profile/L1 prompt sections and an L3 SOP skill provider;
+- 14 DSH memory tools; 12 MCP tools;
+- Verifiable evidence (`eventIndex`/`quoteHash`/candidate-content association), approval/source trust model, and sub-agent tool + kernel dual write protection;
+- Owner-token lock + three-way merge/conflict detection + atomic writes, batched metrics flush, working state with no raw-assistant capture by default and startup migration;
+- private/scope visibility filtering, L1/L2/project budgets, and project lifecycle;
+- Full-field secret scanning, audit redaction and retention, reminder-count fixes, and immediate invalidation when a SOP is deleted;
+- GA memory import and JSON export, plus the session-header memory panel;
+- `memex-mcp` stdio MCP adapter (schema validation and config passthrough);
+- L2 catalog section, `memex_index({layer:"L2"})`, enhanced Chinese/term search, and local pre-step auto-recall (catalog/recall inject only titles + summaries + data notice).
+
+See [CHANGELOG.md](CHANGELOG.md) for the full history (Chinese).
+
+## Docs and feedback
+
+- Installation and runtime: [INSTALL.md](INSTALL.md) (Chinese)
+- Issues: <https://github.com/Wanaki-Ame/dsh-memex/issues>
+- Releases: <https://github.com/Wanaki-Ame/dsh-memex/releases>
+
+## License
+
+MIT © 2026 Wanaki-Ame

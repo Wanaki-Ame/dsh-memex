@@ -1,5 +1,7 @@
 # Memex
 
+[English](README.en.md) | **简体中文**
+
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
 **当前版本：v0.2.0** · 适配 DSH `^0.3.0-rc.2` · MIT License

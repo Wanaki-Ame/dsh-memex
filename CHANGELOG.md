@@ -2,6 +2,8 @@
 
 ## 0.2.0 — 2026-12-24（L2 目录 + 自动召回）
 
+- 文档：新增英文 [README.en.md](README.en.md)；默认入口仍为中文 [README.md](README.md)。
+
 包含 0.1.6 Phase 1 与 0.2.0 Phase 2：
 
 - **L2 目录**：`lib/store.js` 新增 `renderL2Catalog()`；`lib/prompt.js` 新增常驻 section `memex-l2-catalog`（标题/触发词/id，不含正文，上限 400 字符，`interpolate:false`）；空目录不占 token；只收 global、active、非 private、非 unverified。
