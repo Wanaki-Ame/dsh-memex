@@ -185,7 +185,7 @@ reminder:
   everySteps: 15
   minSteps: 10
   projects:
-    - workspacePath: "E:\\Codex\\GA"
+    - workspacePath: "D:\\Workspace\\example-project"
       enabled: true
       onTurnEnd: true
       oncePerConversation: true
@@ -199,6 +199,7 @@ reminder:
 - 提醒只注入一条 user 消息，提示模型执行 `memex_distill` + `memex_commit`，不会自动写入，也不会额外调用模型；
 - 模型调用过 `memex_distill` / `memex_commit` / `memex_patch` / `memex_import` 后计数重置；
 - `projects` 按 workspace 路径覆盖全局设置；`enabled: false` 可单独关闭某个项目；
+- 示例中的 `D:\Workspace\example-project` 只是占位路径，请替换为你的实际 workspace 路径；
 - 面板“提醒”页可可视化编辑并保存；保存后写入本地 store，覆盖插件配置默认值，可“恢复插件默认”。
 
 ## GA 记忆导入与 JSON 导出
@@ -257,7 +258,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 ## 版本
 
-当前发布版本 **0.1.0**；`0.1.1` 止血改进在 `0.1.1` 分支（尚未发布）：
+当前发布版本 **0.1.0**；`0.1.1` 优化改进在 `0.1.1` 分支（尚未发布）：
 
 - 首个公开版本，包含 Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；
