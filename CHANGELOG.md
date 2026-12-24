@@ -1,5 +1,12 @@
 # 变更记录
 
+## 0.1.4 — 2026-12-24
+
+- **面板新增记忆修复**：层级和类型联动（L1→rule/index、L2→fact/doc、L3→sop/tool_ref）；切换层级自动落到合法类型，新增时不再提供 `project` 层；修复 L2 选 `rule` 触发 `BAD_KIND` 的问题。
+- **working 清理与展示**：迁移与周期裁剪会清理无 `keyInfo/summary/dirty`、无提醒活动的旧空 working 会话（含历史 child 遗留）；面板隐藏空会话并显示“有效/总数”；时间戳格式化显示，不再直接显示毫秒值。
+- **project 面板编辑**：允许面板编辑已存在的 project 记录（仍禁止面板新建 project 层记录）。
+- **迁移持久化**：修复 `schemaVersion` 未随三路合并写回的问题；迁移后顶层 `schemaVersion` 持久化为 2。
+
 ## 0.1.3 — 2026-12-24（审计修复）
 
 - **B3 工具层修复**：`memex_commit` evidence 入参补齐 `eventIndex`/`quoteHash`，与 distill 输出和校验对齐；新增工具 schema 回归测试。

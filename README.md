@@ -2,7 +2,7 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.1.3** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.1.4** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
 Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，在可校验证据支持时沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
@@ -267,7 +267,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 ## 版本
 
-当前版本 **0.1.3**（包含 0.1.1 A1–A9、0.1.2 B1–B9 与 0.1.3 审计修复）：
+当前版本 **0.1.4**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复与 0.1.4 面板/迁移修复）：
 
 - Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；

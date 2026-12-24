@@ -64,6 +64,7 @@ assert.doesNotThrow(() => sanitized.status())
 const migration = new MemexStore(config, logger)
 migration.data.working = {
   legacy: { keyInfo: '', summary: 'x'.repeat(3000) + ' token=abcdef123456', dirty: false, hintShown: false, reminder: {}, updatedAt: Date.now() },
+  ghost: { keyInfo: '', summary: '', dirty: false, hintShown: false, reminder: {}, updatedAt: Date.now() - 20 * 60 * 1000 },
 }
 migration.data.audit = [{ ts: 1, action: 'old', reason: 'token=abcdef123456' }]
 migration.migrate()
@@ -72,6 +73,8 @@ assert.ok(!migration.data.working.legacy.summary.includes('abcdef123456'))
 assert.ok(!JSON.stringify(migration.data.audit).includes('abcdef123456'))
 migration.persistMigration()
 assert.ok(!fs.readFileSync(oldPath, 'utf8').includes('abcdef123456'))
+assert.equal(JSON.parse(fs.readFileSync(oldPath, 'utf8')).schemaVersion, 2)
+assert.equal(migration.data.working.ghost, undefined)
 
 fs.rmSync(dir, { recursive: true, force: true })
 console.log('memex store recovery tests passed')

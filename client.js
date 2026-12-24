@@ -184,6 +184,14 @@ window.__ModuleLoader__.load({
     function RecordEditor({ editing, onChange, onSave, onCancel, saving, error }) {
       const isNew = editing.isNew
       const update = patch => onChange({ ...editing, ...patch })
+      const layerKinds = {
+        L1: ['rule', 'index'],
+        L2: ['fact', 'doc'],
+        L3: ['sop', 'tool_ref'],
+        project: ['project'],
+      }
+      const kinds = layerKinds[editing.layer] ?? []
+      const layerOptions = isNew ? ['L1', 'L2', 'L3'] : [editing.layer]
       return h('div', { className: 'memex-card' },
         h('div', { className: 'memex-card-head' },
           h('h3', null, isNew ? '新增记忆' : '编辑记忆'),
@@ -192,13 +200,20 @@ window.__ModuleLoader__.load({
         error ? h('div', { className: 'memex-notice memex-notice-error' }, error) : null,
         h('div', { className: 'memex-row' },
           h(Field, { label: '层级' },
-            h('select', { className: 'memex-select', value: editing.layer, disabled: !isNew, onChange: event => update({ layer: event.target.value }) },
-              ['L1', 'L2', 'L3', 'project'].map(layer => h('option', { key: layer, value: layer }, layer)),
+            h('select', {
+              className: 'memex-select',
+              value: editing.layer,
+              disabled: !isNew,
+              onChange: event => {
+                const layer = event.target.value
+                const nextKinds = layerKinds[layer] ?? []
+                update({ layer, kind: nextKinds.includes(editing.kind) ? editing.kind : (nextKinds[0] ?? editing.kind) })
+              },
+            }, layerOptions.map(layer => h('option', { key: layer, value: layer }, layer))),
             ),
-          ),
           h(Field, { label: '类型' },
             h('select', { className: 'memex-select', value: editing.kind, disabled: !isNew, onChange: event => update({ kind: event.target.value }) },
-              ['rule', 'index', 'fact', 'doc', 'sop', 'tool_ref', 'project'].map(kind => h('option', { key: kind, value: kind }, kind)),
+              kinds.map(kind => h('option', { key: kind, value: kind }, kind)),
             ),
           ),
         ),
@@ -393,7 +408,16 @@ window.__ModuleLoader__.load({
       const status = data.status ?? {}
       const counts = status.counts ?? {}
       const metrics = data.metrics ?? {}
-      const working = [...(data.working ?? [])].sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
+      const formatTime = value => {
+        const raw = Number(value)
+        if (!Number.isFinite(raw) || raw <= 0) return value ? String(value) : ''
+        return new Date(raw).toLocaleString('zh-CN', { hour12: false })
+      }
+      const allWorking = data.working ?? []
+      const working = allWorking
+        .filter(session => session.keyInfo || session.summary || session.dirty || session.reminder?.pendingTurnEnd)
+        .sort((a, b) => Number(b.updatedAt ?? 0) - Number(a.updatedAt ?? 0))
+      const workingTotal = data.workingTotal ?? allWorking.length
       const projects = data.projects ?? []
       const audit = data.audit ?? []
       const metricItems = [
@@ -440,7 +464,7 @@ window.__ModuleLoader__.load({
           ),
         ),
         h('div', { className: 'memex-card' },
-          h('div', { className: 'memex-card-head' }, h('h3', null, `工作记忆（${working.length}）`)),
+          h('div', { className: 'memex-card-head' }, h('h3', null, `工作记忆（${working.length}/${workingTotal}）`)),
           working.length === 0
             ? h('div', { className: 'memex-empty' }, '暂无工作记忆。')
             : h('div', { className: 'memex-sessions' }, working.map(session => h('div', { className: 'memex-session', key: session.sessionId },
@@ -449,7 +473,7 @@ window.__ModuleLoader__.load({
                 session.dirty
                   ? h('span', { className: 'memex-badge memex-badge-warn' }, '未提纯')
                   : h('span', { className: 'memex-badge' }, '干净'),
-                h('span', { className: 'memex-muted' }, session.updatedAt ?? ''),
+                h('span', { className: 'memex-muted' }, formatTime(session.updatedAt)),
               ),
               h('div', { className: 'memex-session-body' },
                 session.keyInfo
@@ -484,7 +508,7 @@ window.__ModuleLoader__.load({
                 entry.id ? h('strong', null, entry.id) : null,
                 entry.layer ? h('span', { className: 'memex-muted' }, entry.layer) : null,
                 h('span', { className: 'memex-spacer' }),
-                h('span', { className: 'memex-muted' }, entry.ts ?? ''),
+                h('span', { className: 'memex-muted' }, formatTime(entry.ts)),
               ),
               entry.reason ? h('div', { className: 'memex-audit-meta' }, entry.reason) : null,
             ))),

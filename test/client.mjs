@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const code = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
 assert.ok(!/cost-meter|费用明细/.test(code), 'client.js must not depend on the optional cost-meter plugin')
+assert.match(code, /L2: \['fact', 'doc'\]/, 'layer/kind options must stay aligned with kernel validation')
+assert.match(code, /toLocaleString\('zh-CN'/, 'timestamps must be formatted for display')
+assert.match(code, /filter\(session =>/, 'empty working sessions must not clutter the status panel')
 let loaded
 const React = {
   createElement() { return {} },
