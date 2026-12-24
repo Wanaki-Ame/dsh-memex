@@ -54,6 +54,7 @@
 ## 提纯与提交
 
 - `memex_distill` 是只读的。它会查找最近 assistant 消息中、位于工具证据之后的显式标记：`规则:`、`决定:`、`事实:`、`注意:`、`SOP:`、`步骤:`、`结论:`（也支持英文 `Rule:`/`Decision:`/`Fact:`/`Note:`/`SOP:`/`Conclusion:`）。
+- **形成流程**：先在本轮回复中单独写一行显式标记（例如 `事实: ...`），再调用 `memex_distill`；返回的每个候选都带 `evidence`、`triggers` 建议和可直接传给 `memex_commit` 的 candidates JSON。审阅后原样传给 `memex_commit`（必要时改 title/triggers/tags/content）。提醒和 dirty hint 本身不会自动写入。
 - 如果最近会话窗口没有 tool result，`memex_distill` 返回 0 个候选；不要编造证据。
 - `memex_commit` 先对照当前会话事件复验 evidence，并要求候选内容由引用消息支持；未通过校验的候选不会写入，也不增加提交计数。
 - 子 Agent 被禁止 `memex_patch`/`memex_commit`。子 Agent 可以读、可以 distill；由父 Agent 提交。

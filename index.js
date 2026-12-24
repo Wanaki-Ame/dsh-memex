@@ -352,7 +352,7 @@ export function apply(ctx, raw) {
       if (config.injectDirtyHint && state.dirty && !state.hintShown) {
         store.markHintShown(sessionId)
         extra.push(createUserMessage({
-          content: [{ type: 'text', text: '[Memex] 本会话有尚未提交的记忆候选。如果任务产生了可复用、已验证的知识，请使用 memex_patch 或 memex_commit；否则忽略本提示。' }],
+          content: [{ type: 'text', text: '[Memex] 本会话有尚未提交的记忆候选。请审阅 memex_distill 返回的 candidates（已含 evidence 和触发词建议），用 memex_commit 提交；否则忽略本提示。' }],
           source: { kind: 'memex', form: 'notice', summary: '未提交记忆' },
         }))
       }

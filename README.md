@@ -4,7 +4,7 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.2.2** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.2.3** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
 Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，在可校验证据支持时沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
@@ -26,6 +26,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **15 个记忆工具**：覆盖读取、检索、写入、提纯、项目记忆、清理、指标、来源展示、Dreaming 整理、导入和导出。
 - **来源与召回日志**：自动召回块显示来源与命中字段/分数；`memex_read`/`memex_search` 返回来源/证据/命中详情；`meta.recallLog` 记录最近召回（只含 id/分数/命中词，不存上下文原文）。
 - **Dreaming 整理**：本地确定性整理 global L2：合并完全重复项、为空 triggers 补高区分度触发词，其余（近重复/冲突/过期/提升）只给建议；不删除、不改正文、不调用模型；支持空闲/启动后台运行与 `memex_dream` 手动运行。
+- **可落地的记忆形成流程**：回复中写一行 `事实:`/`规则:`/`决定:`/`SOP:` 等标记 → `memex_distill` 返回带 `evidence`、`triggers` 建议和可直接提交 candidates JSON → 审阅后 `memex_commit`；提醒和 dirty hint 不会自动写入。
 - **证据与守卫**：L1 单次净增 ≤20、默认 3000/硬上限 5000；distill/commit 校验会话事件、quoteHash 与候选内容关联；未校验 L2 只标记 unverified，不进入 L1/SOP 注入；密钥扫描、乐观版本、审计日志。
 - **子 Agent 安全**：子 Agent 默认可读、可提纯，但不能写长期记忆；工具限制与内核写路径检查双重拦截。
 - **可迁移**：支持从 GenericAgent（GA）的 memory 文件预览/导入，也支持 JSON 导出备份。
@@ -270,6 +271,16 @@ reminder:
   - 近重复、冲突、过期、提升 L1 只出建议；不删除、不调用模型、不写 L1/L3/project。
 - **触发**：`turn/end` 后空闲 `dreamingIdleMinutes`（默认 10 分钟）+ 冷却 `dreamingCooldownMinutes`（默认 6 小时）；启动后 catch-up；手动 `memex_dream`（默认 `dry_run:true`）或面板「试运行整理/立即整理」；`dreamingEnabled:false` 可整体关闭。
 
+### 记忆形成流程（0.2.3）
+
+1. 在本轮回复中**单独写一行**显式标记：`事实: ...`、`规则: ...`、`决定: ...`、`注意: ...`、`SOP: ...` 或 `结论: ...`；
+2. 调用 `memex_distill`：它只读取“成功工具结果之后、assistant 消息里的显式标记”；返回的每个候选包含：
+   - `evidence`（session/turn/step/eventIndex/toolCallId/quote/quoteHash）；
+   - `triggers` 建议（从内容提取的高区分度技术词，纯通用算法）；
+   - 可直接传给 `memex_commit` 的 candidates JSON；
+3. 审阅/修改 title、triggers、tags，调用 `memex_commit({candidates:[...]})`；不通过证据/内容匹配校验的候选不会写入；
+4. 没有可复用内容就忽略提醒；**提醒与 dirty hint 只提示，不会自动写记忆**。
+
 ## GA 记忆导入与 JSON 导出
 
 ### `memex_import`：从 GenericAgent 迁移记忆
@@ -328,7 +339,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 ## 版本
 
-当前版本 **0.2.2**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回、0.2.1 来源展示与 Dreaming 整理，以及 0.2.2 schema 热修复）：
+当前版本 **0.2.3**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回、0.2.1 来源展示与 Dreaming 整理、0.2.2 schema 热修复，以及 0.2.3 记忆形成流程优化）：
 
 - Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；
@@ -341,6 +352,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 - `memex-mcp` stdio MCP 适配（含 schema 校验与配置透传）。
 - L2 目录 section、`memex_index({layer:"L2"})`、中文/术语检索增强与 pre-step 本地自动召回（目录/召回仅注入标题+摘要+数据声明）。
 - 来源模型/召回日志、来源+命中展示、梦醒（Dreaming）安全整理与后台调度、`memex_dream` 工具、面板「来源」tab。
+- distill 候选带 evidence/triggers 与可直接提交 JSON；提醒文案给出显式标记→distill→commit 流程。
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 

@@ -99,6 +99,9 @@ assert.equal(shouldRemindBySteps({ stepsSinceReminder: 15, remindersThisTurn: 5 
 assert.ok(buildReminderText({ reason: 'turn-end', turnSteps: 12 }).includes('任务已完成（本轮 12 个步骤）'))
 assert.ok(buildReminderText({ reason: 'steps', steps: 15 }).includes('本任务已进行 15 个步骤'))
 assert.ok(buildReminderText({ reason: 'steps', steps: 15 }).includes('memex_distill'))
+assert.ok(buildReminderText({ reason: 'steps', steps: 15 }).includes('事实:'))
+assert.ok(buildReminderText({ reason: 'steps', steps: 15 }).includes('evidence'))
+assert.ok(buildReminderText({ reason: 'steps', steps: 15 }).includes('不会自动写入'))
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'memex-reminder-'))
 const config = resolveConfig({ dataDir: dir })

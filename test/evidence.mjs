@@ -58,6 +58,7 @@ assert.ok(!contents.includes('code rule'))
 assert.ok(!contents.includes('quote rule'))
 
 const nearest = distilled.candidates.find(candidate => candidate.content === 'nearest tool c3')
+assert.ok(Array.isArray(nearest.triggers) && nearest.triggers.length >= 1)
 assert.equal(nearest.evidence[0].toolCallId, 'c3')
 assert.equal(nearest.evidence[0].eventIndex, 8)
 assert.equal(nearest.evidence[0].quoteHash, checksum(nearest.evidence[0].quote))
@@ -75,6 +76,7 @@ const committed = kernel.commit({ candidates: [nearest] }, exec)
 assert.equal(committed.ok, true)
 assert.equal(kernel.metrics().metrics.commits, metricsBefore + 1)
 assert.equal(store.getRecord(committed.results[0].id).evidenceStatus, 'verified')
+assert.ok(store.getRecord(committed.results[0].id).triggers.length >= 1)
 
 const mismatch = structuredClone(nearest)
 mismatch.content = 'unrelated candidate content'

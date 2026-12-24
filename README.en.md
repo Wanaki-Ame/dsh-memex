@@ -4,7 +4,7 @@
 
 > A long-term memory and self-evolution plugin for DeepSeek Harness
 
-**Current version: v0.2.2** · Compatible with DSH `^0.3.0-rc.2` · MIT License
+**Current version: v0.2.3** · Compatible with DSH `^0.3.0-rc.2` · MIT License
 
 Memex keeps DSH agents from starting from zero. It distills genuinely reusable experience from a task, persists it as long-term memory when verifiable evidence supports it, and brings it back in later sessions. It is not a chat transcript: it is a layered memory system with budgets and auditing.
 
@@ -26,6 +26,7 @@ DSH session logs remember one conversation, but experience across sessions needs
 - **15 memory tools**: read, search, write, distill, project memory, cleanup, metrics, provenance display, Dreaming consolidation, import, and export.
 - **Provenance and recall log**: recall blocks show source and matched fields/score; `memex_read` / `memex_search` return source/evidence/match details; `meta.recallLog` records recent recalls (only id/score/matched terms, never raw context).
 - **Dreaming consolidation**: deterministic local cleanup of global L2: merge exact duplicates, enrich empty triggers with high-discrimination terms, and report near-duplicates/conflicts/stale/promotion suggestions; never deletes, never edits content, never calls a model; supports idle/startup background runs and manual `memex_dream`.
+- **Actionable memory formation**: write one marker line in the reply (`事实:`/`规则:`/`决定:`/`SOP:` etc.) → `memex_distill` returns candidates with `evidence`, suggested `triggers`, and a commit-ready candidates JSON → review and `memex_commit`; reminders and dirty hints never write memory automatically.
 - **Evidence and guards**: L1 single-patch net growth ≤20, default 3000/hard limit 5000; distill/commit verify session events, quoteHash, and candidate-content association; unverified L2 records are only marked `unverified` and never injected into L1/SOP; secret scanning, optimistic versions, and audit logs.
 - **Sub-agent safety**: sub-agents can read and distill by default, but cannot write long-term memory; both tool restrictions and kernel write-path checks enforce this.
 - **Migration friendly**: preview/import GenericAgent (GA) memory files, and export JSON backups.
@@ -270,6 +271,16 @@ reminder:
   Near-duplicates, conflicts, stale records, and L1 promotion are suggestions only; it never deletes, calls a model, or writes L1/L3/project.
 - **Triggers**: idle `dreamingIdleMinutes` after `turn/end` (default 10 min) plus `dreamingCooldownMinutes` cooldown (default 6 h); startup catch-up; manual `memex_dream` (default `dry_run:true`) or panel **Dry run / Run now** buttons; disable everything with `dreamingEnabled:false`.
 
+### Memory formation flow (0.2.3)
+
+1. Write a single explicit marker line in the reply: `事实: ...` (Fact), `规则: ...` (Rule), `决定: ...` (Decision), `注意: ...` (Note), `SOP: ...`, or `结论: ...` (Conclusion).
+2. Call `memex_distill`. It only reads explicit marker lines from assistant messages that come after a successful tool result. Each candidate includes:
+   - `evidence` (session/turn/step/eventIndex/toolCallId/quote/quoteHash);
+   - suggested `triggers` (generic high-discrimination tokens from the content);
+   - a commit-ready candidates JSON payload.
+3. Review/edit title, triggers, and tags, then call `memex_commit({candidates:[...]})`. Candidates failing evidence/content checks are not written.
+4. Ignore the reminder when nothing is reusable; **reminders and dirty hints are prompts only and never write memory automatically**.
+
 ## GA memory import and JSON export
 
 ### `memex_import`: migrate memory from GenericAgent
@@ -328,7 +339,7 @@ It is suitable for backup, audit, or migration to another machine. It does not e
 
 ## Version
 
-Current version **0.2.2** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, and the 0.2.2 output-schema hotfix):
+Current version **0.2.3** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, and 0.2.3 memory-formation improvements):
 
 - Host, Web Client, and MCP components;
 - profile/L1 prompt sections and an L3 SOP skill provider;
@@ -341,6 +352,7 @@ Current version **0.2.2** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fi
 - `memex-mcp` stdio MCP adapter (schema validation and config passthrough);
 - L2 catalog section, `memex_index({layer:"L2"})`, enhanced Chinese/term search, and local pre-step auto-recall (catalog/recall inject only titles + summaries + data notice).
 - Provenance model and recall log, source/match display, safe Dreaming consolidation with background scheduling, `memex_dream`, and the panel **Sources** tab.
+- Distilled candidates carry evidence/triggers plus commit-ready JSON; reminders spell out the marker → distill → commit flow.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history (Chinese).
 

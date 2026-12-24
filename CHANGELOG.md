@@ -1,5 +1,12 @@
 # 变更记录
 
+## 0.2.3 — 2026-12-24（记忆形成流程优化）
+
+- `memex_distill`：候选用途更明确——新增 `triggers` 建议（从内容提取高区分度技术词，纯通用算法）、更短标题；输出包含完整 `evidence` 和可直接传给 `memex_commit` 的 candidates JSON，解决“distill 看得到但 commit 不知道怎么传 evidence”的问题；无候选时明确提示先写 `事实:` 标记。
+- `memex_commit`：candidate schema 支持 `triggers`/`tags`，可直接提交 distill 返回的完整候选；证据/内容匹配校验不变。
+- 提醒与 dirty hint：提醒文案给出可执行步骤（写 `事实:` 标记 → `memex_distill` → 把返回 candidates 传 `memex_commit`），并明确“提醒本身不会自动写入”；dirty hint 同步。
+- skill `memex-memory` 补充形成流程；`suggestTriggers` 增加单测，evidence/reminder/tool-schema 测试同步。
+
 ## 0.2.2 — 2026-12-24（schema 热修复）
 
 - 修复 DSH 工具输出 schema 校验：`memex_read` 的 `provenance` 对象、`memex_search` 的 `fields`/`byField` 对象补显式 `additionalProperties: true`；`outputSchema` helper 支持嵌套 schema 定义。解决 `unsupported JSON schema: schema.properties.provenance.additionalProperties must be explicitly true or false`。

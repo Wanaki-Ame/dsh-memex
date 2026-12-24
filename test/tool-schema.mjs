@@ -15,6 +15,7 @@ const commitBlock = tools.slice(commitStart, commitEnd)
 assert.match(commitBlock, /eventIndex:\s*\{\s*type:\s*'integer'/)
 assert.match(commitBlock, /quoteHash:\s*\{\s*type:\s*'string'/)
 assert.match(commitBlock, /toolCallId:\s*\{\s*type:\s*'string'/)
+assert.match(commitBlock, /triggers:\s*\{\s*type:\s*'array',\s*items:\s*\{\s*type:\s*'string'\s*\}\s*\}/)
 
 // MCP intentionally has no distill/commit because it has no DSH session events.
 assert.ok(!mcpTools.includes("name: 'memex_commit'"))
@@ -26,6 +27,8 @@ const distillEnd = tools.indexOf('const commit = defineTool', distillStart)
 const distillBlock = tools.slice(distillStart, distillEnd)
 assert.ok(!distillBlock.includes('focus:'))
 assert.ok(!distillBlock.includes('scope:'))
+assert.match(distillBlock, /triggers:\s*\{\s*type:\s*'array',\s*items:\s*\{\s*type:\s*'string'\s*\},\s*required:\s*true/)
+assert.match(distillBlock, /可直接作为 memex_commit 的 candidates/)
 
 const indexStart = tools.indexOf("name: 'memex_index'")
 const indexEnd = tools.indexOf('const read = defineTool', indexStart)

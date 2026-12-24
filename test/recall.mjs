@@ -9,6 +9,7 @@ import {
   latestUserTexts,
   scoreRecord,
   selectRecall,
+  suggestTriggers,
 } from '../lib/recall.js'
 import { MEMEX_DATA_NOTICE } from '../lib/util.js'
 
@@ -64,6 +65,14 @@ assert.equal(selectRecall(records, '', { terms: ['外网'], excludeIds: new Set(
 assert.equal(selectRecall(records, '', { terms: ['外网'], limit: 1 })[0].id, 'c')
 assert.deepEqual(selectRecall(records, '', { terms: ['没有命中'] }), [])
 assert.equal(selectRecall(records, '访问外网', { limit: 10 }).some(r => r.id === 'c'), true)
+
+const suggested = suggestTriggers('工具输出 schema 中每个嵌套 object 必须显式声明 additionalProperties 并通过 outputSchema 校验', { max: 4 })
+assert.ok(suggested.length >= 1 && suggested.length <= 4)
+assert.ok(suggested.includes('additionalproperties'))
+assert.ok(suggested.includes('outputschema'))
+assert.equal(suggested.some(term => /^[\d_.\-/:]+$/.test(term)), false)
+assert.ok(suggestTriggers('部署完成后检查回滚窗口并通知负责人', { max: 3 }).length >= 1)
+assert.deepEqual(suggestTriggers('', { max: 3 }), [])
 
 const block = formatRecallBlock([
   { id: 'c', title: '外网代理', content: '外网走 127.0.0.1:55567 token=abcdef123456 sk-abcdefghijklmnopqrstuvwxyz0123456789' },
