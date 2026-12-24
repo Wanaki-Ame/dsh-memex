@@ -43,7 +43,7 @@ export function createMcpTools(kernel, { connectionId = `mcp-${process.pid}-${Da
     },
     {
       name: 'memex_index',
-      description: '返回当前 Memex L1 索引或 L2 目录（有界）。layer="L2" 返回标题/触发词/摘要线索目录，不含正文。',
+      description: '返回当前 Memex L1 索引或 L2 目录（有界）。layer="L2" 返回标题/触发词/id 目录，不含正文；空目录显示 0 条。',
       inputSchema: objectSchema({
         layer: { type: 'string', enum: ['L1', 'L2'], description: 'L1（默认）或 L2 目录。' },
         max_chars: { type: 'integer', description: '可选最大字符数；受配置的 L1 预算限制。' },
@@ -141,7 +141,7 @@ export function createMcpTools(kernel, { connectionId = `mcp-${process.pid}-${Da
     },
     {
       name: 'memex_metrics',
-      description: '查看 Memex 使用计数：读取、检索、写入、画像、提纯、提交、导入和清理。',
+      description: '查看 Memex 使用计数：读取、检索、写入、画像、提纯、提交、导入、清理和自动召回。',
       inputSchema: objectSchema({}),
       execute: async () => textResult(kernel.metrics()),
     },

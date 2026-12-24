@@ -85,8 +85,8 @@ memex_metrics
 | 类别 | 工具 | 作用 |
 |---|---|---|
 | 状态 | `memex_status` | 查看存储、预算、记录数与最近审计 |
-| 状态 | `memex_metrics` | 查看读取/检索/写入/提纯等使用计数 |
-| 索引 | `memex_index` | 查看当前 L1 索引 |
+| 状态 | `memex_metrics` | 查看读取/检索/写入/提纯/自动召回等使用计数 |
+| 索引 | `memex_index` | 查看当前 L1 索引；`layer:"L2"` 查看 L2 目录（标题/触发词/id，不含正文） |
 | 读取 | `memex_read` | 按 id 读取记录，支持 offset/limit |
 | 检索 | `memex_search` | 关键词检索（词法，不是语义） |
 | 写入 | `memex_patch` | 新建/修改 L1/L2/L3/project，带守卫 |
@@ -225,10 +225,11 @@ reminder:
 
 ### L2 目录与自动召回
 
-- **L2 目录**是独立 prompt section `memex-l2-catalog`：列出 global、active、非 private、非 unverified 的 L2 标题/触发词/id（不含正文），默认 ≤12 条、≤400 字符；空目录返回空字符串不占 token；L1 预算与 `l1Chars()` 不受影响。
-- **自动召回**在每轮 `agent/pre-step` 本地匹配最近上下文（当前用户消息、最近会话事件、working.keyInfo）与当前项目/global 的 L2；每次最多 3 条、≤600 字符，每轮最多注入 2 次；命中块带 `MEMEX_DATA_NOTICE`，只给标题+id+脱敏摘要，完整内容仍需 `memex_read(id)`。
+- **L2 目录**是独立 prompt section `memex-l2-catalog`：列出 global、active、非 private、非 unverified 的 L2 标题/触发词/id（不含正文），默认 ≤12 条、≤400 字符；每条最多显示前 3 个触发词（按写入顺序，最关键的放前面）；空目录返回空字符串不占 token；L1 预算与 `l1Chars()` 不受影响。
+- **自动召回**在每轮 `agent/pre-step` 本地匹配最近上下文（当前用户消息、最近会话事件、working.keyInfo）与当前项目/global 的 L2；**最新用户消息与 working.keyInfo 的术语优先**（再补充最近上下文），避免长上下文把当前问题挤出词表；每次最多 3 条、≤600 字符，每轮最多注入 2 次；命中块带 `MEMEX_DATA_NOTICE`，只给标题+id+脱敏摘要，完整内容仍需 `memex_read(id)`。
 - 只召回 active、非 private、非 unverified 且 scope 为 `global` 或当前 `project:<id>` 的 L2；不跨 workspace，不写 L1/记录（仅增加 `recalls` 指标）。
-- `memex_index({layer:"L2"})` 可随时浏览目录；`memex_search` 使用中文 bigram/英文/IP/端口术语与 triggers 权重；`memex_cleanup` 会提示无 triggers/tags 的 L2。
+- `memex_index({layer:"L2"})` 可随时浏览目录，返回带数据声明的文本与 `catalog/total/shown/truncated`；空目录显示 0 条提示而不是空输出。`memex_search` 使用中文 bigram/英文/IP/端口术语与 triggers 权重（`问题` 这类停用词或单字查询会回退到子串匹配）；日期/版本/计数等纯数字不再占用召回术语名额（IP/URL 端口及 `端口 8080`/`port: 443` 仍保留）；`memex_cleanup` 会提示无 triggers/tags 的 L2。
+- `memex_metrics` 输出包含 `自动召回=recalls`。
 - 两者可独立关闭：`l2CatalogEnabled:false`、`recallEnabled:false`；`recallSkipChild:true` 可跳过子 Agent 自动召回。
 
 ## GA 记忆导入与 JSON 导出

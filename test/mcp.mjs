@@ -125,6 +125,7 @@ try {
   assert.ok(metrics.metrics.patches >= 1)
   assert.ok(metrics.metrics.searches >= 1)
   assert.equal(metrics.metrics.profiles, 0)
+  assert.equal(typeof metrics.metrics.recalls, 'number')
 
   const ping = await request('ping', {})
   assert.deepEqual(ping, {})

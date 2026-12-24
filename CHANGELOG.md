@@ -12,6 +12,7 @@
 - **配置**：`l2CatalogEnabled/MaxItems/MaxChars/SectionOrder/IncludeId`、`recallEnabled/MaxItems/MaxChars/SnippetChars/MinScore/ContextChars/MaxPerTurn/SkipChild`；`recall` 指标；`memex_cleanup` 报告无 triggers/tags 的 L2。
 - **skill**：新增“检索（先看再写）”纪律：先 `memex_search`/`memex_index({layer:"L2"})`，再 read 全文；召回只是线索。
 - **测试**：新增 `test/recall.mjs`、`test/catalog.mjs`、`test/prestep.mjs`，共 24 个隔离测试；验证目录过滤/不插值/预算、评分权重/边界、召回去重/次数/脱敏/上下文、pre-step 组合与 child 行为。
+- **发布前测试修订（0.2.0 最终）**：自动召回改为**最新用户消息/working.keyInfo 术语优先**再补最近上下文（修复长上下文中旧事件填满 16 词导致最新请求漏召回；最新优先 16 词、总词数 24）；纯数字术语改为仅保留 IP/URL 端口与 `端口 8080`/`port: 443` 提示，避免日期/版本/计数挤占词表；`memex_index({layer:"L2"})` 空目录与文本输出补 `[MEMEX L2 目录]` 头/数据声明（不再空输出）；`memex_metrics` 补齐并展示 `recalls`（自动召回）计数；`memex_search` 对停用词/单字查询回退旧子串匹配；对应回归测试加入 `test/recall.mjs`/`test/catalog.mjs`/`test/tool-schema.mjs`/`test/mcp.mjs`。
 
 ## 0.1.5 — 2026-12-24
 

@@ -4,7 +4,9 @@ import {
   autoRecall,
   buildRecallContext,
   extractTerms,
+  extractRecallTerms,
   formatRecallBlock,
+  latestUserTexts,
   scoreRecord,
   selectRecall,
 } from '../lib/recall.js'
@@ -22,6 +24,13 @@ assert.ok(!extractTerms('这个文件的问题怎么处理').includes('文件'))
 assert.equal(extractTerms('the and for').length, 0)
 assert.equal(extractTerms('', { maxTerms: 3 }).length, 0)
 assert.ok(extractTerms('alpha beta gamma delta', { maxTerms: 2 }).length <= 2)
+// Dates, versions and counts must not crowd useful terms out of the cap.
+const dated = extractTerms('2026-12-24 18:11:27 发布 0.2.0，检查 15 个测试和 24 个文件，记得回滚', { maxTerms: 10 })
+assert.ok(dated.includes('回滚'))
+assert.ok(!dated.some(term => /^\d+$/.test(term)))
+assert.ok(extractTerms('访问端口 8080 的服务').includes('8080'))
+assert.ok(extractTerms('port: 443').includes('443'))
+assert.deepEqual(extractTerms('2026-12-24 18:11:27 15 24'), [])
 
 const term = '外网'
 assert.equal(scoreRecord({ triggers: ['外网'], title: '', tags: [], content: '' }, [term]).score, 6)
@@ -121,5 +130,43 @@ assert.equal(autoRecall({ store: fakeStore, config: { recallEnabled: false }, se
 assert.equal(autoRecall({ store: fakeStore, config: { recallEnabled: true }, session: {}, working, decision, skip: true }).notice, null)
 const noHit = autoRecall({ store: fakeStore, config: { recallEnabled: true, recallContextChars: 2000 }, session: { snapshotEvents: () => [] }, working, decision: { messages: [{ role: 'user', content: [{ type: 'text', text: 'the and for' }] }] } })
 assert.equal(noHit.notice, null)
+
+// Latest user messages must win over a long older context; previously the first 16
+// terms of the whole context filled up and the new request was never scored.
+const rollback = {
+  ...base, id: 'rollback', title: '回滚流程', triggers: ['回滚', 'rollback'],
+  content: '回滚部署时先执行 scripts/rollback.ps1', updatedAt: 20,
+}
+const longEn = {
+  type: 'assistant/message',
+  data: { message: { role: 'assistant', content: [{ type: 'text', text: 'Please review all repository folders, release scripts, test coverage, audit findings, documentation indexes, configuration values, version numbers, dependencies, remote branches, backup files, log paths, environment variables, and permissions.' }] } },
+}
+const longZh = {
+  type: 'assistant/message',
+  data: { message: { role: 'assistant', content: [{ type: 'text', text: '请检查当前仓库的目录结构、发布流程、测试报告、审计记录、文档索引、配置项、脚本说明、版本号、依赖关系、远端分支、备份文件、日志位置、参数设置、环境变量、编码格式、路径大小写和权限设置。' }] } },
+}
+const rollbackStore = { activeRecords: () => [rollback], bumpMetric() {} }
+const latestUser = text => ({ role: 'user', content: [{ type: 'text', text }] })
+const rollbackConfig = { recallEnabled: true, recallMaxItems: 3, recallMaxChars: 600, recallSnippetChars: 120, recallMinScore: 3, recallContextChars: 2000, recallMaxPerTurn: 2 }
+const enSession = { snapshotEvents: () => [longEn] }
+const enDecision = { messages: [latestUser('execute a rollback now')] }
+assert.ok(extractRecallTerms({ messages: enDecision.messages, session: enSession, working: {}, contextText: buildRecallContext({ messages: enDecision.messages, session: enSession, working: {} }) }).includes('rollback'))
+const enRecall = autoRecall({ store: rollbackStore, config: rollbackConfig, session: enSession, working: { reminder: { currentTurn: 1 } }, decision: enDecision })
+assert.ok(enRecall.notice && enRecall.notice.text.includes('回滚流程'))
+const zhSession = { snapshotEvents: () => [longZh] }
+const zhDecision = { messages: [latestUser('现在需要立即回滚部署')] }
+const zhRecall = autoRecall({ store: rollbackStore, config: rollbackConfig, session: zhSession, working: { reminder: { currentTurn: 1 } }, decision: zhDecision })
+assert.ok(zhRecall.notice && zhRecall.notice.text.includes('回滚流程'))
+// At later steps decision.messages can be empty; the latest user event must still win.
+const userEvent = { type: 'user/message', data: { message: latestUser('现在需要立即回滚部署') } }
+const eventOnlySession = { snapshotEvents: () => [longZh, userEvent] }
+assert.deepEqual(latestUserTexts({ messages: [], session: eventOnlySession }), ['现在需要立即回滚部署'])
+const eventRecall = autoRecall({ store: rollbackStore, config: rollbackConfig, session: eventOnlySession, working: { reminder: { currentTurn: 1 } }, decision: { messages: [] } })
+assert.ok(eventRecall.notice && eventRecall.notice.text.includes('回滚流程'))
+// Memex's own notices never become recall context.
+assert.deepEqual(latestUserTexts({
+  messages: [{ role: 'user', source: { kind: 'memex' }, content: [{ type: 'text', text: 'MEMEX notice' }] }, latestUser('real question')],
+  session: { snapshotEvents: () => [{ type: 'user/message', data: { message: { role: 'user', source: { kind: 'memex' }, content: [{ type: 'text', text: 'injected notice' }] } } }] },
+}), ['real question'])
 
 console.log('memex recall tests passed')

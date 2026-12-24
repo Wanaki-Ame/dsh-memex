@@ -5,7 +5,7 @@ import path from 'node:path'
 import { resolveConfig } from '../lib/config.js'
 import { MemexStore } from '../lib/store.js'
 import { MemexKernel } from '../lib/kernel.js'
-import { projectIdForPath } from '../lib/util.js'
+import { MEMEX_DATA_NOTICE, projectIdForPath } from '../lib/util.js'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'memex-catalog-'))
 const config = resolveConfig({ dataDir: dir })
@@ -80,6 +80,8 @@ assert.equal(l2Index.shown, 2)
 assert.equal(Array.isArray(l2Index.catalog), true)
 assert.ok(l2Index.catalog.every(item => !('content' in item)))
 assert.ok(l2Index.index.includes('本机代理'))
+assert.ok(l2Index.index.includes('[MEMEX L2 目录]'))
+assert.ok(l2Index.index.includes(MEMEX_DATA_NOTICE))
 const l1Index = kernel.index({})
 assert.equal(l1Index.layer, 'L1')
 assert.equal(l1Index.total, 0)
@@ -92,6 +94,25 @@ assert.ok(!search.results.some(result => result.id === archived.id))
 const projectSearch = kernel.search({ query: '外网连不上', scope: `project:${projectId}` })
 assert.ok(projectSearch.results.some(result => result.snippet.includes('项目范围')))
 assert.ok(kernel.search({ query: '代理端口' }).results.some(result => result.id === visible.id))
+
+// A stopword-only / single-character query must keep the legacy substring behavior
+// instead of returning nothing for text that is plainly present.
+const stopwordRecord = kernel.patch({
+  layer: 'L2', kind: 'fact', title: '常见问题', content: '这是一个问题记录的示例内容，包含单字网。',
+  triggers: ['问题记录'], reason: 'test', source: 'user',
+}, undefined, trusted)
+assert.ok(kernel.search({ query: '问题' }).results.some(result => result.id === stopwordRecord.id))
+assert.ok(kernel.search({ query: '网' }).results.some(result => result.id === stopwordRecord.id))
+
+// An empty catalog still answers with an explicit 0-item message (never a blank tool result).
+const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'memex-catalog-empty-'))
+const emptyStore = new MemexStore(resolveConfig({ dataDir: emptyDir }), logger)
+const emptyKernel = new MemexKernel(emptyStore, resolveConfig({ dataDir: emptyDir }), { tools: { get: () => undefined }, get: () => undefined }, logger)
+const emptyL2 = emptyKernel.index({ layer: 'L2' })
+assert.equal(emptyL2.total, 0)
+assert.equal(emptyL2.catalog.length, 0)
+assert.ok(emptyL2.index.includes('0 条') && emptyL2.index.includes('L2 目录'))
+fs.rmSync(emptyDir, { recursive: true, force: true })
 
 fs.rmSync(dir, { recursive: true, force: true })
 console.log('memex catalog tests passed')

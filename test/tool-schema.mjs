@@ -37,4 +37,12 @@ assert.match(indexBlock, /execute: async args => kernel\.index\(args\)/)
 assert.match(mcpTools, /name: 'memex_index'[\s\S]*?layer:\s*\{\s*type:\s*'string',\s*enum:\s*\['L1', 'L2'\]/)
 assert.match(mcpTools, /name: 'memex_index'[\s\S]*?execute: async args => textResult\(kernel\.index\(args\)\)/)
 
+// memex_metrics must surface the auto-recall counter that autoRecall bumps.
+const metricsStart = tools.indexOf("name: 'memex_metrics'")
+const metricsEnd = tools.indexOf('const importGa = defineTool', metricsStart)
+const metricsBlock = tools.slice(metricsStart, metricsEnd)
+assert.match(metricsBlock, /recalls:\s*'integer'/)
+assert.match(metricsBlock, /自动召回=\$\{value\.recalls\}/)
+assert.match(metricsBlock, /recalls:\s*Number\(m\.recalls\)\s*\|\|\s*0/)
+
 console.log('memex tool schema tests passed')
