@@ -16,6 +16,7 @@ import {
 } from '../lib/reminder.js'
 
 const defaults = normalizeReminderSettings({})
+const exampleWorkspace = path.join('D:', 'Workspace', 'example-project')
 assert.equal(defaults.enabled, true)
 assert.equal(defaults.onTurnEnd, true)
 assert.equal(defaults.oncePerConversation, true)
@@ -28,7 +29,7 @@ const normalized = normalizeReminderSettings({
   everySteps: 5000,
   minSteps: -3,
   projects: [
-    { workspacePath: 'D:\\Workspace\\example-project', enabled: true, oncePerConversation: false, everySteps: 8 },
+    { workspacePath: exampleWorkspace, enabled: true, oncePerConversation: false, everySteps: 8 },
     { workspacePath: '', projectId: 'proj-1', onTurnEnd: false },
     { workspacePath: '' },
   ],
@@ -37,17 +38,17 @@ assert.equal(normalized.enabled, false)
 assert.equal(normalized.everySteps, 1000)
 assert.equal(normalized.minSteps, 0)
 assert.equal(normalized.projects.length, 2)
-assert.equal(normalized.projects[0].workspacePath, path.resolve('D:\\Workspace\\example-project'))
+assert.equal(normalized.projects[0].workspacePath, path.resolve(exampleWorkspace))
 assert.equal(normalized.projects[0].everySteps, 8)
 assert.equal(normalized.projects[0].oncePerConversation, false)
 assert.equal(normalized.projects[1].projectId, 'proj-1')
 assert.equal(normalized.projects[1].onTurnEnd, false)
 
 const project = resolveProjectIdentity(
-  { get: name => (name === 'workingDirectory' ? { get: () => 'D:\\Workspace\\example-project' } : undefined) },
+  { get: name => (name === 'workingDirectory' ? { get: () => exampleWorkspace } : undefined) },
   { id: 's1', header: {} },
 )
-assert.equal(project.workspacePath, path.resolve('D:\\Workspace\\example-project'))
+assert.equal(project.workspacePath, path.resolve(exampleWorkspace))
 assert.ok(project.projectId.startsWith('example-project-'))
 
 const effective = resolveEffectiveReminder(normalized, project)
