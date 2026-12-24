@@ -52,7 +52,7 @@ export const Config = z.object({
   injectDirtyHint: z.boolean().default(true).description('memex_distill 找到未提交候选时是否注入一条短提醒。'),
   requireEvidence: z.boolean().default(true).description('提纯写入 L2/L3/project 时是否要求 evidence。'),
   requireApprovalForProfile: z.boolean().default(true).description('用户画像变更是否需要审批。'),
-  profileApproval: z.union([z.const('arg'), z.const('host')]).default('arg').description('画像审批模式：arg 要求 approved=true；host 走 tools/pre-execute 的 ask。'),
+  profileApproval: z.union([z.const('arg'), z.const('host')]).default('host').description('画像审批模式：host 走 tools/pre-execute 的 ask；arg 仅要求 approved=true（非真实审批）。'),
   subagentWrites: z.boolean().default(false).description('是否允许子 Agent 写 Memex 记忆。'),
   auditRetention: z.number().default(10000).description('审计最多保留条数。'),
   profileSectionOrder: z.number().default(0).description('用户画像 section 的 order；0 表示自动。'),
@@ -143,9 +143,15 @@ export function apply(ctx, raw) {
   ctx.on('agent/created', ({ agent }) => {
     const sessionId = agent?.session?.id
     if (sessionId) store.ensureWorking(sessionId)
-    if (isChildAgent(agent) && !config.subagentWrites && agent?.ctx?.effect) {
+    if (isChildAgent(agent) && !config.subagentWrites) {
       try {
-        agent.ctx.effect(() => ctx.tools.restrict({ deny: ['memex_patch', 'memex_profile'] }))
+        const deny = [
+          'memex_patch', 'memex_commit', 'memex_profile', 'memex_project',
+          'memex_working', 'memex_import', 'memex_export',
+        ]
+        const restrict = () => agent.ctx.tools.restrict({ deny })
+        if (typeof agent?.ctx?.effect === 'function') agent.ctx.effect(restrict)
+        else restrict()
       } catch (error) {
         ctx.logger.warn?.(`memex: child restriction failed: ${error?.message ?? error}`)
       }

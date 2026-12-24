@@ -18,5 +18,5 @@
           projects: []
         injectDirtyHint: true
         requireApprovalForProfile: true
-        profileApproval: arg
+        profileApproval: host
         subagentWrites: false

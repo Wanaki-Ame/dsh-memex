@@ -71,7 +71,7 @@ export function createMcpTools(kernel) {
     },
     {
       name: 'memex_patch',
-      description: '创建或更新一条 Memex 记录。L1 只允许规则/索引，并有 +20/5000 字符守卫。L2/L3/project 写入需要 evidence，除非 source 为 "user"。用户身份/偏好请使用 memex_profile。',
+      description: '创建或更新一条 Memex 记录。L1 只允许规则/索引，并有 +20/5000 字符守卫。L2/L3/project 写入需要 evidence；source 固定为 distill。用户身份/偏好请使用 memex_profile。',
       inputSchema: objectSchema({
         layer: { ...LAYER, description: '记忆层级。' },
         kind: { ...KIND, description: '记录类型，必须与层级匹配。' },
@@ -81,7 +81,7 @@ export function createMcpTools(kernel) {
         old_text: { type: 'string', description: '增量修改时要替换的精确原文。' },
         new_text: { type: 'string', description: '与 old_text 配对的替换文本。' },
         reason: { type: 'string', description: '为什么这条记忆未来会有用。' },
-        source: { type: 'string', enum: ['distill', 'user', 'import'], description: '来源；默认 distill。' },
+        source: { type: 'string', enum: ['distill'], description: '来源固定 distill；user/import 仅由面板或导入内部使用。' },
         evidence: { ...EVIDENCE, description: '提纯记忆的证据：session/turn/step/toolCallId/quote。' },
         tags: { type: 'array', items: { type: 'string' }, description: '可选标签。' },
         triggers: { type: 'array', items: { type: 'string' }, description: 'L1 的可选触发词。' },
@@ -104,14 +104,18 @@ export function createMcpTools(kernel) {
     },
     {
       name: 'memex_profile',
-      description: '读取或更新用户画像（身份/偏好）。画像变更只允许用户请求；需要审批时传 approved=true 并说明 reason。保持简短。',
+      description: '读取用户画像（身份/偏好）。MCP 只读，不能修改画像；修改请在 DSH 面板或工具审批流程中完成。',
       inputSchema: objectSchema({
         action: { type: 'string', enum: ['get', 'append', 'replace'], description: 'get、append 或 replace。' },
         content: { type: 'string', description: 'append/replace 时写入的画像文本。' },
         reason: { type: 'string', description: '为什么修改画像。' },
         approved: { type: 'boolean', description: '配置要求时，画像变更的显式批准标记。' },
       }, ['action']),
-      execute: async args => textResult(kernel.profile(args)),
+      execute: async args => {
+        const action = args?.action ?? 'get'
+        if (action !== 'get') throw new Error('MCP_PROFILE_WRITE_DISABLED: MCP profile writes are disabled; use the DSH panel or approved tool')
+        return textResult(kernel.profile(args))
+      },
     },
     {
       name: 'memex_commit',
