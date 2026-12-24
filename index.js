@@ -6,6 +6,7 @@ import { MemexStore } from './lib/store.js'
 import { MemexKernel } from './lib/kernel.js'
 import { createTools } from './lib/tools.js'
 import { registerWebApi } from './lib/web-api.js'
+import { buildPromptSections } from './lib/prompt.js'
 import {
   buildReminderText,
   resolveEffectiveReminder,
@@ -131,23 +132,9 @@ export function apply(ctx, raw) {
   const profileOrder = config.profileSectionOrder || baseOrder + 1
   const indexOrder = config.indexSectionOrder || baseOrder + 2
 
-  ctx.effect(() => ctx.systemPrompt.section({
-    name: 'memex-profile',
-    order: profileOrder,
-    // DSH trims each section's boundary whitespace; a zero-width guard keeps
-    // the newline that separates this block from the next section.
-    text: () => {
-      const text = store.renderProfile()
-      return text ? `${text}\n\u200B` : ''
-    },
-  }))
-  ctx.effect(() => ctx.systemPrompt.section({
-    name: 'memex-index',
-    order: indexOrder,
-    // Keep the prompt section stable across L2/L3 record changes; version and
-    // counts remain available through memex_index and status.
-    text: () => `${store.renderIndex({ includeMeta: false }).text}\n\u200B`,
-  }))
+  for (const section of buildPromptSections(store, { profileOrder, indexOrder })) {
+    ctx.effect(() => ctx.systemPrompt.section(section))
+  }
 
   for (const tool of createTools(kernel, store, config)) {
     ctx.effect(() => ctx.tools.register(tool))
