@@ -11,7 +11,7 @@ if (!fs.existsSync(testDir)) {
 }
 
 const tests = [
-  'smoke.mjs', 'm3.mjs', 'm4.mjs', 'reminder.mjs', 'web-api.mjs', 'mcp.mjs',
+  'smoke.mjs', 'm3.mjs', 'm4.mjs', 'guards.mjs', 'reminder.mjs', 'web-api.mjs', 'mcp.mjs',
   'markdown.mjs', 'client.mjs', 'prompt.mjs', 'privacy.mjs', 'store.mjs', 'l1.mjs', 'visibility.mjs',
 ]
 for (const test of tests) {
