@@ -1,5 +1,17 @@
 # 变更记录
 
+## 0.2.1 — 2026-12-24（来源展示 + 后台 Dreaming）
+
+按《Memex 0.3.0 后台 Dreaming 与来源展示》方案实现，版本按用户要求记为 0.2.1：
+
+- **来源展示**：新增 `lib/provenance.js`（`describeProvenance` / `formatSourceSegment` / `formatMatchWhy`）；自动召回块每条带来源与命中字段/分数（`recallShowSource/Why`、`recallSourceChars/WhyChars`、`recallEvidenceQuote`，默认预算 800/100）；`memex_read` 返回来源/证据/时间/triggers/tags/provenance；`memex_search` 返回 matched/fields/byField/source/sourceLabel/evidenceStatus；面板记忆卡显示来源徽标、证据引用与召回次数。
+- **召回日志**：`meta.recallLog`（可配 `recallLogLimit`，默认 100）、`store.recordRecall/getRecallLog`；只存 id/score/matched/fields/byField/session/turn，不存上下文/正文/证据 quote；前台脱敏；纳入三路合并。
+- **Dreaming**：新增 `lib/dreaming.js`（`normalizeContent`、`extractIdfTriggers`、`buildDreamPlan`、`applyDreamPlan`、`runDreaming`、`dreamIsDue`）；只处理 global active 非 private/unverified L2；safe 模式自动合并完全重复（归档并 `mergedInto`，不改正文/标题/source）与为空 triggers 补 1–3 个 IDF 触发词；近重复/冲突/过期/提升仅建议；不删除、不调模型；`expectedVersion`/L2 预算/密钥守卫；audit + `dreamLog` 可幂等。
+- **调度与接口**：`turn/end` 后空闲 `dreamingIdleMinutes` 防抖 + `dreamingCooldownMinutes` 冷却 + 启动补跑；新工具 `memex_dream`（默认 `dry_run=true`）与 MCP 同步（13 工具）；`POST /memex/api/dream`；`GET /state` 增加 `recallLog` 分页、`dream`、`dreamLog`、records provenance；`memex_metrics` 增加 `dreams/dreamOps`。
+- **面板**：新增「来源」tab（最近自动召回 + Dreaming 状态/试运行/立即整理/历史）；记忆卡片显示来源徽标、证据引用与召回次数；编辑弹窗显示只读来源。
+- **配置**：新增 `dreaming*`、`recallShowSource/Why`、`recallSourceChars/WhyChars`、`recallEvidenceQuote`、`recallLogEnabled/Limit`、`stateRecallLimit`、`sourceEvidenceChars`、`dreamLogLimit`；`recallMaxChars` 默认 800、`recallSnippetChars` 默认 100。
+- **测试**：新增 `test/provenance.mjs`、`test/dreaming.mjs`，更新 recall/store/concurrency/web-api/mcp/tool-schema；共 26 个隔离测试。
+
 ## 0.2.0 — 2026-12-24（L2 目录 + 自动召回）
 
 - 文档：新增英文 [README.en.md](README.en.md)；默认入口仍为中文 [README.md](README.md)。

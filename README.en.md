@@ -4,7 +4,7 @@
 
 > A long-term memory and self-evolution plugin for DeepSeek Harness
 
-**Current version: v0.2.0** · Compatible with DSH `^0.3.0-rc.2` · MIT License
+**Current version: v0.2.1** · Compatible with DSH `^0.3.0-rc.2` · MIT License
 
 Memex keeps DSH agents from starting from zero. It distills genuinely reusable experience from a task, persists it as long-term memory when verifiable evidence supports it, and brings it back in later sessions. It is not a chat transcript: it is a layered memory system with budgets and auditing.
 
@@ -23,7 +23,9 @@ DSH session logs remember one conversation, but experience across sessions needs
 - **Complete memory stack built in**: local JSON storage; no external memory service or network required.
 - **Profile + L1 hot memory**: the user profile and core rules are injected as prompt sections and are visible in every session.
 - **L2/L3 tiers**: facts and documents are retrieved on demand; SOPs appear dynamically as DSH skills; tool references point to registered DSH tools.
-- **14 memory tools**: read, search, write, distill, project memory, cleanup, metrics, import, and export.
+- **15 memory tools**: read, search, write, distill, project memory, cleanup, metrics, provenance display, Dreaming consolidation, import, and export.
+- **Provenance and recall log**: recall blocks show source and matched fields/score; `memex_read` / `memex_search` return source/evidence/match details; `meta.recallLog` records recent recalls (only id/score/matched terms, never raw context).
+- **Dreaming consolidation**: deterministic local cleanup of global L2: merge exact duplicates, enrich empty triggers with high-discrimination terms, and report near-duplicates/conflicts/stale/promotion suggestions; never deletes, never edits content, never calls a model; supports idle/startup background runs and manual `memex_dream`.
 - **Evidence and guards**: L1 single-patch net growth ≤20, default 3000/hard limit 5000; distill/commit verify session events, quoteHash, and candidate-content association; unverified L2 records are only marked `unverified` and never injected into L1/SOP; secret scanning, optimistic versions, and audit logs.
 - **Sub-agent safety**: sub-agents can read and distill by default, but cannot write long-term memory; both tool restrictions and kernel write-path checks enforce this.
 - **Migration friendly**: preview/import GenericAgent (GA) memory files, and export JSON backups.
@@ -95,6 +97,7 @@ See [INSTALL.md](INSTALL.md) for installation, configuration, data directory, an
 | Write | `memex_profile` | Read/update the user profile (user request or approval) |
 | Distill | `memex_distill` | Extract candidates from recent session events (read-only) |
 | Distill | `memex_commit` | Commit distilled candidates in a batch |
+| Consolidate | `memex_dream` | Local consolidation of global L2 (duplicates, triggers, suggestions); preview by default |
 | Working | `memex_working` | Read/update short-term state for the current session |
 | Project | `memex_project` | Read/set/clear project memory for the current workspace |
 | Maintenance | `memex_cleanup` | Find duplicates, stale records, and ghost tool references (no automatic deletion) |
@@ -119,7 +122,7 @@ Memex includes a dependency-free stdio MCP server, `memex-mcp`, so Claude Deskto
 
 - Entry: `mcp/cli.js` (after package installation, the `memex-mcp` command is also available)
 - Protocol: JSON-RPC 2.0 over stdio (newline-delimited)
-- Tools exposed: 12, covering status, index, read, search, write, profile (read-only), project, cleanup, metrics, import, and export
+- Tools exposed: 13, covering status, index, read, search, write, profile (read-only), project, cleanup, metrics, Dreaming consolidation, import, and export
 - **`memex_distill` / `memex_commit` are not exposed**: they depend on DSH session event evidence; MCP clients should use `memex_patch` directly
 - Inputs are validated against JSON Schema; each MCP connection uses its own working session; `--config` / `MEMEX_CONFIG` and `MEMEX_KNOWN_TOOLS` tool-reference validation are supported
 - Shares the same data directory as the DSH plugin, default `~/.dsh/memex`
@@ -188,12 +191,34 @@ The plugin row id is `memex`. Common settings:
 | `l2CatalogIncludeId` | `true` | Whether catalog entries include record ids |
 | `recallEnabled` | `true` | Whether to automatically recall relevant L2 records at pre-step |
 | `recallMaxItems` | `3` | Max items per automatic recall |
-| `recallMaxChars` | `600` | Character budget per recall block |
-| `recallSnippetChars` | `120` | Max characters per recall snippet |
+| `recallMaxChars` | `800` | Character budget per recall block (including source/match segments) |
+| `recallSnippetChars` | `100` | Max characters per recall snippet |
 | `recallMinScore` | `3` | Recall score threshold |
 | `recallContextChars` | `2000` | Max characters of recent context used for auto-recall |
 | `recallMaxPerTurn` | `2` | Max automatic recall injections per user question |
 | `recallSkipChild` | `false` | Whether to skip auto-recall for sub-agents |
+| `recallShowSource` | `true` | Show the source segment in recall blocks |
+| `recallShowWhy` | `true` | Show matched fields/score in recall blocks |
+| `recallSourceChars` | `44` | Max characters for each source segment |
+| `recallWhyChars` | `28` | Max characters for each match explanation |
+| `recallEvidenceQuote` | `false` | Include evidence quotes in recall blocks (off by default) |
+| `recallLogEnabled` | `true` | Record recent automatic recalls |
+| `recallLogLimit` | `100` | Max recall log entries (0 disables) |
+| `stateRecallLimit` | `20` | Default recent recalls returned by `/state` |
+| `sourceEvidenceChars` | `160` | Max characters per evidence quote in tools/panel |
+| `dreamingEnabled` | `true` | Enable the Dreaming subsystem |
+| `dreamingAutoRun` | `true` | Run Dreaming automatically (idle/startup) |
+| `dreamingMode` | `safe` | `safe` applies the safe subset; `suggest` only reports |
+| `dreamingIdleMinutes` | `10` | Idle minutes after turn/end before Dreaming runs |
+| `dreamingCooldownMinutes` | `360` | Minimum minutes between automatic runs |
+| `dreamingMaxOps` | `20` | Max operations applied per run |
+| `dreamingMaxRecords` | `500` | Max L2 records scanned per run |
+| `dreamingAutoEnrich` | `true` | Fill empty triggers on global L2 in safe mode |
+| `dreamingAutoArchiveStale` | `false` | Auto-archive stale unused L2 (suggestions by default) |
+| `dreamingStaleDays` | `0` | 0 falls back to `staleDays` |
+| `dreamingPromoteMinRecalls` | `3` | Recall threshold for promotion suggestions |
+| `dreamingLlmEnabled` | `false` | Optional LLM Dreaming; fixed off in this release |
+| `dreamLogLimit` | `20` | Max Dreaming run log entries |
 
 ### Memory curation reminders
 
@@ -228,11 +253,22 @@ reminder:
 ### L2 catalog and automatic recall
 
 - **L2 catalog** is a separate prompt section, `memex-l2-catalog`: it lists global, active, non-private, non-unverified L2 titles/triggers/id (never content), default ≤12 entries and ≤400 characters; each entry shows at most the first 3 triggers (write order, most important first); an empty catalog returns an empty string and consumes no tokens; L1 budgets and `l1Chars()` are unaffected.
-- **Automatic recall** matches the recent context (current user message, recent session events, `working.keyInfo`) against global/current-project L2 on every `agent/pre-step` locally. **Terms from the latest user message and `working.keyInfo` are prioritized** (first 16), then the remaining context up to 24 terms, so long context cannot push the current question out of the term list. At most 3 items and ≤600 characters per injection, at most 2 injections per turn; the block starts with `MEMEX_DATA_NOTICE` and contains only title, id, and a redacted snippet; full content still requires `memex_read(id)`.
+- **Automatic recall** matches the recent context (current user message, recent session events, `working.keyInfo`) against global/current-project L2 on every `agent/pre-step` locally. **Terms from the latest user message and `working.keyInfo` are prioritized** (first 16), then the remaining context up to 24 terms, so long context cannot push the current question out of the term list. At most 3 items and ≤800 characters per injection (including source/match segments), at most 2 injections per turn; the block starts with `MEMEX_DATA_NOTICE`, shows source and matched fields/score, and contains only title, id, and a redacted snippet; full content still requires `memex_read(id)`.
 - Only active, non-private, non-unverified L2 records with scope `global` or the current `project:<id>` are recalled; no cross-workspace access; no L1 or record writes (only the `recalls` metric is incremented).
 - `memex_index({layer:"L2"})` can browse the catalog at any time and returns text with the data notice plus `catalog/total/shown/truncated`; an empty catalog shows a 0-entry message rather than an empty output. `memex_search` uses CJK bigrams, English words, IP/port terms, and trigger weighting; stopwords such as `问题` or single-character queries fall back to substring matching; pure numbers such as dates, versions, and counts no longer consume recall term slots (IP/URL ports and hints such as `端口 8080`/`port: 443` are still kept); `memex_cleanup` reports L2 records without triggers/tags.
 - `memex_metrics` includes `自动召回=recalls` (auto-recall count).
 - Both features can be disabled independently with `l2CatalogEnabled:false` and `recallEnabled:false`; `recallSkipChild:true` skips sub-agent auto-recall.
+
+### Provenance display and Dreaming consolidation
+
+- **Recall source/match**: each line looks like `- Title（id｜来源: 会话提纯·证据2·sess a1b2/t3｜命中: 触发词GitHub+标题代理·分=12）：snippet`; source and match can be disabled independently with `recallShowSource`/`recallShowWhy`; evidence quotes are absent from prompts by default (`recallEvidenceQuote:false`).
+- **Tool output**: `memex_read` returns `source/sourceLabel/evidenceStatus/evidence/triggers/tags/createdAt/updatedAt/editedBy/status/provenance`; `memex_search` returns `matched/fields/byField/source/sourceLabel/evidenceStatus`; evidence quotes are redacted and truncated (`sourceEvidenceChars`).
+- **Recall log**: every actual injection writes to `meta.recallLog` (bounded by `recallLogLimit`) with id/score/matched terms/field counts/session/turn/step only — never raw context, record content, or evidence quotes; the panel's **Sources** tab shows recent recalls and Dreaming runs.
+- **Dreaming scope**: only `L2 + global + active + non-private + non-unverified`. In `safe` mode it automatically:
+  1. merges exact duplicates by `normalizeContent`: keeps the canonical record, archives duplicates with `mergedInto`/`archivedBy:'dreaming'`, and leaves content/title/source unchanged;
+  2. fills `triggers=[]` with 1–3 high-discrimination terms (TF-IDF threshold, disable with `dreamingAutoEnrich`).
+  Near-duplicates, conflicts, stale records, and L1 promotion are suggestions only; it never deletes, calls a model, or writes L1/L3/project.
+- **Triggers**: idle `dreamingIdleMinutes` after `turn/end` (default 10 min) plus `dreamingCooldownMinutes` cooldown (default 6 h); startup catch-up; manual `memex_dream` (default `dry_run:true`) or panel **Dry run / Run now** buttons; disable everything with `dreamingEnabled:false`.
 
 ## GA memory import and JSON export
 
@@ -292,11 +328,11 @@ It is suitable for backup, audit, or migration to another machine. It does not e
 
 ## Version
 
-Current version **0.2.0** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, and 0.1.6/0.2.0 L2 catalog and automatic recall):
+Current version **0.2.1** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, and 0.2.1 provenance display and Dreaming):
 
 - Host, Web Client, and MCP components;
 - profile/L1 prompt sections and an L3 SOP skill provider;
-- 14 DSH memory tools; 12 MCP tools;
+- 15 DSH memory tools; 13 MCP tools;
 - Verifiable evidence (`eventIndex`/`quoteHash`/candidate-content association), approval/source trust model, and sub-agent tool + kernel dual write protection;
 - Owner-token lock + three-way merge/conflict detection + atomic writes, batched metrics flush, working state with no raw-assistant capture by default and startup migration;
 - private/scope visibility filtering, L1/L2/project budgets, and project lifecycle;
@@ -304,6 +340,7 @@ Current version **0.2.0** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fi
 - GA memory import and JSON export, plus the session-header memory panel;
 - `memex-mcp` stdio MCP adapter (schema validation and config passthrough);
 - L2 catalog section, `memex_index({layer:"L2"})`, enhanced Chinese/term search, and local pre-step auto-recall (catalog/recall inject only titles + summaries + data notice).
+- Provenance model and recall log, source/match display, safe Dreaming consolidation with background scheduling, `memex_dream`, and the panel **Sources** tab.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history (Chinese).
 

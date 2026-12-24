@@ -4,7 +4,7 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.2.0** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.2.1** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
 Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，在可校验证据支持时沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
@@ -23,7 +23,9 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **自带完整记忆层**：本地 JSON 存储，不依赖任何外部记忆服务或网络。
 - **profile + L1 热记忆**：用户画像与核心规则以提示词 section 注入，每次会话自动可见。
 - **L2/L3 分层**：事实/文档按需检索；SOP 以 DSH skill 形式动态出现；工具引用指向已注册的 DSH tool。
-- **14 个记忆工具**：覆盖读取、检索、写入、提纯、项目记忆、清理、指标、导入和导出。
+- **15 个记忆工具**：覆盖读取、检索、写入、提纯、项目记忆、清理、指标、来源展示、Dreaming 整理、导入和导出。
+- **来源与召回日志**：自动召回块显示来源与命中字段/分数；`memex_read`/`memex_search` 返回来源/证据/命中详情；`meta.recallLog` 记录最近召回（只含 id/分数/命中词，不存上下文原文）。
+- **Dreaming 整理**：本地确定性整理 global L2：合并完全重复项、为空 triggers 补高区分度触发词，其余（近重复/冲突/过期/提升）只给建议；不删除、不改正文、不调用模型；支持空闲/启动后台运行与 `memex_dream` 手动运行。
 - **证据与守卫**：L1 单次净增 ≤20、默认 3000/硬上限 5000；distill/commit 校验会话事件、quoteHash 与候选内容关联；未校验 L2 只标记 unverified，不进入 L1/SOP 注入；密钥扫描、乐观版本、审计日志。
 - **子 Agent 安全**：子 Agent 默认可读、可提纯，但不能写长期记忆；工具限制与内核写路径检查双重拦截。
 - **可迁移**：支持从 GenericAgent（GA）的 memory 文件预览/导入，也支持 JSON 导出备份。
@@ -95,6 +97,7 @@ memex_metrics
 | 写入 | `memex_profile` | 读取/更新用户画像（用户请求或审批） |
 | 提纯 | `memex_distill` | 从最近会话提取候选（只读） |
 | 提纯 | `memex_commit` | 批量提交提纯候选 |
+| 整理 | `memex_dream` | 本地整理 global L2（合并重复/补 triggers/建议）；默认只预览 |
 | 工作记忆 | `memex_working` | 读取/更新当前会话短期状态 |
 | 项目 | `memex_project` | 读取/设置/清除当前 workspace 项目记忆 |
 | 维护 | `memex_cleanup` | 查找重复、过期、幽灵工具引用（不自动删除） |
@@ -119,7 +122,7 @@ Memex 内置一个无额外依赖的 stdio MCP 服务 `memex-mcp`，让 Claude D
 
 - 入口：`mcp/cli.js`（安装包后也可使用 `memex-mcp` 命令）
 - 协议：JSON-RPC 2.0 over stdio（newline-delimited）
-- 暴露工具：12 个，覆盖状态、索引、读取、检索、写入、画像（只读）、项目、清理、指标、导入、导出
+- 暴露工具：13 个，覆盖状态、索引、读取、检索、写入、画像（只读）、项目、清理、指标、Dreaming 整理、导入、导出
 - **不暴露 `memex_distill` / `memex_commit`**：它们依赖 DSH 会话事件证据；MCP 客户端请直接使用 `memex_patch`
 - 入参按 JSON Schema 校验；每个 MCP 连接使用独立 working 会话；支持 `--config` / `MEMEX_CONFIG` 配置透传与 `MEMEX_KNOWN_TOOLS` 工具引用校验
 - 与 DSH 插件共享同一数据目录，默认 `~/.dsh/memex`
@@ -188,12 +191,34 @@ MCP 客户端配置示例：
 | `l2CatalogIncludeId` | `true` | L2 目录是否带记录 id |
 | `recallEnabled` | `true` | 是否在 pre-step 自动召回可能相关的 L2 |
 | `recallMaxItems` | `3` | 单次召回最多条数 |
-| `recallMaxChars` | `600` | 单次召回块字符上限 |
-| `recallSnippetChars` | `120` | 每条召回摘要字符上限 |
+| `recallMaxChars` | `800` | 单次召回块字符上限（含来源/命中段） |
+| `recallSnippetChars` | `100` | 每条召回摘要字符上限 |
 | `recallMinScore` | `3` | 召回评分阈值 |
 | `recallContextChars` | `2000` | 自动召回使用的最近上下文最大字符数 |
 | `recallMaxPerTurn` | `2` | 每个用户问题最多自动召回注入次数 |
 | `recallSkipChild` | `false` | 是否跳过子 Agent 自动召回 |
+| `recallShowSource` | `true` | 召回块是否显示来源 |
+| `recallShowWhy` | `true` | 召回块是否显示命中字段/分数 |
+| `recallSourceChars` | `44` | 每条来源段字符上限 |
+| `recallWhyChars` | `28` | 每条命中说明字符上限 |
+| `recallEvidenceQuote` | `false` | 召回块是否带证据 quote（默认不带） |
+| `recallLogEnabled` | `true` | 是否记录最近自动召回日志 |
+| `recallLogLimit` | `100` | 召回日志上限（0 关闭） |
+| `stateRecallLimit` | `20` | `/state` 默认返回最近召回条数 |
+| `sourceEvidenceChars` | `160` | 工具/面板单条证据 quote 截断字符数 |
+| `dreamingEnabled` | `true` | 启用 Dreaming 子系统 |
+| `dreamingAutoRun` | `true` | 是否后台自动运行（idle/startup） |
+| `dreamingMode` | `safe` | `safe` 自动应用安全子集；`suggest` 仅建议/日志 |
+| `dreamingIdleMinutes` | `10` | turn/end 后空闲多少分钟触发 |
+| `dreamingCooldownMinutes` | `360` | 两次后台运行最小间隔（分钟） |
+| `dreamingMaxOps` | `20` | 单次最多应用操作数 |
+| `dreamingMaxRecords` | `500` | 扫描 L2 记录上限 |
+| `dreamingAutoEnrich` | `true` | safe 模式是否给空 triggers 的 global L2 补触发词 |
+| `dreamingAutoArchiveStale` | `false` | 是否自动归档过期未用 L2（默认只建议） |
+| `dreamingStaleDays` | `0` | 0 沿用 `staleDays` |
+| `dreamingPromoteMinRecalls` | `3` | 提升 L1 建议的最近召回次数阈值 |
+| `dreamingLlmEnabled` | `false` | 可选 LLM Dreaming；首版固定关闭 |
+| `dreamLogLimit` | `20` | Dreaming 运行日志上限 |
 
 ### 记忆整理提醒
 
@@ -228,11 +253,22 @@ reminder:
 ### L2 目录与自动召回
 
 - **L2 目录**是独立 prompt section `memex-l2-catalog`：列出 global、active、非 private、非 unverified 的 L2 标题/触发词/id（不含正文），默认 ≤12 条、≤400 字符；每条最多显示前 3 个触发词（按写入顺序，最关键的放前面）；空目录返回空字符串不占 token；L1 预算与 `l1Chars()` 不受影响。
-- **自动召回**在每轮 `agent/pre-step` 本地匹配最近上下文（当前用户消息、最近会话事件、working.keyInfo）与当前项目/global 的 L2；**最新用户消息与 working.keyInfo 的术语优先**（再补充最近上下文），避免长上下文把当前问题挤出词表；每次最多 3 条、≤600 字符，每轮最多注入 2 次；命中块带 `MEMEX_DATA_NOTICE`，只给标题+id+脱敏摘要，完整内容仍需 `memex_read(id)`。
+- **自动召回**在每轮 `agent/pre-step` 本地匹配最近上下文（当前用户消息、最近会话事件、working.keyInfo）与当前项目/global 的 L2；**最新用户消息与 working.keyInfo 的术语优先**（再补充最近上下文），避免长上下文把当前问题挤出词表；每次最多 3 条、默认 ≤800 字符（含来源/命中段），每轮最多注入 2 次；命中块带 `MEMEX_DATA_NOTICE`、来源与命中字段/分数，只给标题+id+脱敏摘要，完整内容仍需 `memex_read(id)`。
 - 只召回 active、非 private、非 unverified 且 scope 为 `global` 或当前 `project:<id>` 的 L2；不跨 workspace，不写 L1/记录（仅增加 `recalls` 指标）。
 - `memex_index({layer:"L2"})` 可随时浏览目录，返回带数据声明的文本与 `catalog/total/shown/truncated`；空目录显示 0 条提示而不是空输出。`memex_search` 使用中文 bigram/英文/IP/端口术语与 triggers 权重（`问题` 这类停用词或单字查询会回退到子串匹配）；日期/版本/计数等纯数字不再占用召回术语名额（IP/URL 端口及 `端口 8080`/`port: 443` 仍保留）；`memex_cleanup` 会提示无 triggers/tags 的 L2。
 - `memex_metrics` 输出包含 `自动召回=recalls`。
 - 两者可独立关闭：`l2CatalogEnabled:false`、`recallEnabled:false`；`recallSkipChild:true` 可跳过子 Agent 自动召回。
+
+### 来源展示与 Dreaming 整理
+
+- **召回块来源/命中**：每条形如 `- 标题（id｜来源: 会话提纯·证据2·sess a1b2/t3｜命中: 触发词GitHub+标题代理·分=12）：摘要`；来源/命中可分别用 `recallShowSource`/`recallShowWhy` 关闭；证据 quote 默认不进提示词（`recallEvidenceQuote:false`）。
+- **工具输出**：`memex_read` 返回 `source/sourceLabel/evidenceStatus/evidence/triggers/tags/createdAt/updatedAt/editedBy/status/provenance`；`memex_search` 返回 `matched/fields/byField/source/sourceLabel/evidenceStatus`；证据 quote 默认脱敏截断（`sourceEvidenceChars`）。
+- **召回日志**：每次实际注入写入 `meta.recallLog`（最多 `recallLogLimit` 条），只保存 id/分数/命中词/字段计数/session/turn/step，不保存上下文原文、正文或证据 quote；面板「来源」tab 显示最近召回及 Dreaming 运行记录。
+- **Dreaming 范围**：只处理 `L2 + global + active + 非 private + 非 unverified`；safe 模式自动：
+  1. 合并 `normalizeContent` 完全相同的重复项：canonical 保留，重复项归档并记录 `mergedInto`/`archivedBy:'dreaming'`，不改正文/标题/source；
+  2. 给 `triggers=[]` 的记录补 1–3 个高区分度触发词（TF-IDF 门槛，`dreamingAutoEnrich` 可关）；
+  - 近重复、冲突、过期、提升 L1 只出建议；不删除、不调用模型、不写 L1/L3/project。
+- **触发**：`turn/end` 后空闲 `dreamingIdleMinutes`（默认 10 分钟）+ 冷却 `dreamingCooldownMinutes`（默认 6 小时）；启动后 catch-up；手动 `memex_dream`（默认 `dry_run:true`）或面板「试运行整理/立即整理」；`dreamingEnabled:false` 可整体关闭。
 
 ## GA 记忆导入与 JSON 导出
 
@@ -292,11 +328,11 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 ## 版本
 
-当前版本 **0.2.0**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒与 0.1.6/0.2.0 L2 目录和自动召回）：
+当前版本 **0.2.1**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回，以及 0.2.1 来源展示与 Dreaming 整理）：
 
 - Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；
-- 14 个 DSH 记忆工具；MCP 12 个工具；
+- 15 个 DSH 记忆工具；MCP 13 个工具；
 - 可验证 evidence（eventIndex/quoteHash/候选内容关联）、审批/来源信任模型、子 Agent 工具+内核双重写保护；
 - 所有者令牌锁 + 三路合并/冲突检测 + 原子写、metrics 批量 flush、working 默认不保存原文与启动迁移；
 - private/scope 可见性过滤、L1/L2/project 预算、project 生命周期；
@@ -304,6 +340,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 - GA 记忆导入与 JSON 导出、会话标题栏记忆面板；
 - `memex-mcp` stdio MCP 适配（含 schema 校验与配置透传）。
 - L2 目录 section、`memex_index({layer:"L2"})`、中文/术语检索增强与 pre-step 本地自动召回（目录/召回仅注入标题+摘要+数据声明）。
+- 来源模型/召回日志、来源+命中展示、梦醒（Dreaming）安全整理与后台调度、`memex_dream` 工具、面板「来源」tab。
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 

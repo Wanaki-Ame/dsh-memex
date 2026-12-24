@@ -45,3 +45,25 @@
         recallContextChars: 2000
         recallMaxPerTurn: 2
         recallSkipChild: false
+        recallShowSource: true
+        recallShowWhy: true
+        recallSourceChars: 44
+        recallWhyChars: 28
+        recallEvidenceQuote: false
+        recallLogEnabled: true
+        recallLogLimit: 100
+        stateRecallLimit: 20
+        sourceEvidenceChars: 160
+        dreamingEnabled: true
+        dreamingAutoRun: true
+        dreamingMode: safe
+        dreamingIdleMinutes: 10
+        dreamingCooldownMinutes: 360
+        dreamingMaxOps: 20
+        dreamingMaxRecords: 500
+        dreamingAutoEnrich: true
+        dreamingAutoArchiveStale: false
+        dreamingStaleDays: 0
+        dreamingPromoteMinRecalls: 3
+        dreamingLlmEnabled: false
+        dreamLogLimit: 20

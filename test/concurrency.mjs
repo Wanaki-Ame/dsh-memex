@@ -74,5 +74,21 @@ assert.throws(
   /VERSION_CONFLICT/,
 )
 
+// Recall/dream logs from two instances merge as a union and keep the newest entries.
+storeA.recordRecall({ sessionId: 'sess-a', turn: 1, items: [{ id: 'l2:fact:a', score: 6, matched: ['a'] }] })
+storeB.recordRecall({ sessionId: 'sess-b', turn: 2, items: [{ id: 'l2:fact:b', score: 5, matched: ['b'] }] })
+const storeF = new MemexStore(config, logger)
+const mergedRecall = storeF.getRecallLog({ limit: 100 })
+assert.equal(mergedRecall.total >= 2, true)
+assert.ok(mergedRecall.entries.some(entry => entry.sessionId === 'sess-a'))
+assert.ok(mergedRecall.entries.some(entry => entry.sessionId === 'sess-b'))
+storeA.recordDream({ id: 'd-test-a', ts: Date.now(), trigger: 'manual', mode: 'safe', dryRun: false, basis: { indexVersion: 1 }, applied: [], suggestions: [], skipped: [], summary: 'a' })
+storeB.recordDream({ id: 'd-test-b', ts: Date.now() + 1, trigger: 'manual', mode: 'safe', dryRun: false, basis: { indexVersion: 1 }, applied: [], suggestions: [], skipped: [], summary: 'b' })
+const storeG = new MemexStore(config, logger)
+const mergedDreams = storeG.getDreamLog({ limit: 100 })
+assert.equal(mergedDreams.total >= 2, true)
+assert.ok(mergedDreams.entries.some(entry => entry.id === 'd-test-a'))
+assert.ok(mergedDreams.entries.some(entry => entry.id === 'd-test-b'))
+
 fs.rmSync(dir, { recursive: true, force: true })
 console.log('memex concurrency tests passed')

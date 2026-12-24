@@ -8,6 +8,7 @@ import { createTools } from './lib/tools.js'
 import { registerWebApi } from './lib/web-api.js'
 import { buildPromptSections } from './lib/prompt.js'
 import { autoRecall } from './lib/recall.js'
+import { dreamIsDue, runDreaming } from './lib/dreaming.js'
 import {
   buildReminderText,
   resolveEffectiveReminder,
@@ -81,6 +82,28 @@ export const Config = z.object({
   recallContextChars: z.number().default(2000).description('自动召回使用的最近上下文最大字符数。'),
   recallMaxPerTurn: z.number().default(2).description('每个用户问题最多自动召回注入次数。'),
   recallSkipChild: z.boolean().default(false).description('是否跳过子 Agent 的自动召回。'),
+  recallShowSource: z.boolean().default(true).description('自动召回块是否显示来源。'),
+  recallShowWhy: z.boolean().default(true).description('自动召回块是否显示命中字段/分数。'),
+  recallSourceChars: z.number().default(44).description('自动召回块来源段字符上限。'),
+  recallWhyChars: z.number().default(28).description('自动召回块命中说明字符上限。'),
+  recallEvidenceQuote: z.boolean().default(false).description('自动召回块是否带证据 quote；默认不带。'),
+  recallLogEnabled: z.boolean().default(true).description('是否记录最近自动召回日志。'),
+  recallLogLimit: z.number().default(100).description('召回日志上限；0 关闭。'),
+  stateRecallLimit: z.number().default(20).description('/state 默认返回最近召回条数。'),
+  sourceEvidenceChars: z.number().default(160).description('工具/面板单条证据 quote 截断字符数。'),
+  dreamingEnabled: z.boolean().default(true).description('启用 Dreaming 子系统。'),
+  dreamingAutoRun: z.boolean().default(true).description('是否后台自动运行 Dreaming。'),
+  dreamingMode: z.union([z.const('safe'), z.const('suggest')]).default('safe').description('Dreaming 模式：safe 自动应用安全子集，suggest 仅建议。'),
+  dreamingIdleMinutes: z.number().default(10).description('turn/end 后空闲多少分钟触发 Dreaming。'),
+  dreamingCooldownMinutes: z.number().default(360).description('后台 Dreaming 最小冷却分钟数。'),
+  dreamingMaxOps: z.number().default(20).description('单次 Dreaming 最多应用操作数。'),
+  dreamingMaxRecords: z.number().default(500).description('Dreaming 扫描 L2 记录上限。'),
+  dreamingAutoEnrich: z.boolean().default(true).description('safe 模式是否给空 triggers 的 global L2 补触发词。'),
+  dreamingAutoArchiveStale: z.boolean().default(false).description('是否自动归档过期未用 L2；默认只出建议。'),
+  dreamingStaleDays: z.number().default(0).description('Dreaming 过期天数；0 沿用 staleDays。'),
+  dreamingPromoteMinRecalls: z.number().default(3).description('提升 L1 建议的最近召回次数阈值。'),
+  dreamingLlmEnabled: z.boolean().default(false).description('Phase 2 可选 LLM Dreaming；首版固定关闭。'),
+  dreamLogLimit: z.number().default(20).description('Dreaming 运行日志上限。'),
   profileSectionOrder: z.number().default(0).description('用户画像 section 的 order；0 表示自动。'),
   indexSectionOrder: z.number().default(0).description('L1 section 的 order；0 表示自动。'),
 })
@@ -112,6 +135,53 @@ export function apply(ctx, raw) {
   const pendingSummaries = new Map()
   const pendingReminderMarks = new Map()
   const recallState = new Map()
+  let dreamingIdleTimer = null
+  let dreamingStartupTimer = null
+  let dreamingInFlight = false
+  function clearDreamingIdleTimer() {
+    if (dreamingIdleTimer) {
+      clearTimeout(dreamingIdleTimer)
+      dreamingIdleTimer = null
+    }
+  }
+  function tryRunDreaming(trigger) {
+    if (dreamingInFlight || !config.dreamingEnabled || !config.dreamingAutoRun) return false
+    const meta = store.data.meta ?? {}
+    if (!dreamIsDue({
+      meta,
+      config,
+      indexVersion: Number(meta.indexVersion) || 0,
+      trigger,
+    })) return false
+    dreamingInFlight = true
+    try {
+      const result = runDreaming({ store, kernel, config, trigger, dryRun: false })
+      if (result?.applied?.length > 0) ctx.logger.info?.(`memex: dreaming (${trigger}) applied ${result.applied.length} op(s)`)
+      return true
+    } catch (error) {
+      ctx.logger.warn?.(`memex: dreaming (${trigger}) failed: ${error?.message ?? error}`)
+      return false
+    } finally {
+      dreamingInFlight = false
+    }
+  }
+  function scheduleDreamingIdle() {
+    clearDreamingIdleTimer()
+    if (!config.dreamingEnabled || !config.dreamingAutoRun) return
+    const delay = Math.max(1, Number(config.dreamingIdleMinutes) || 10) * 60 * 1000
+    dreamingIdleTimer = setTimeout(() => {
+      dreamingIdleTimer = null
+      tryRunDreaming('idle')
+    }, delay)
+    dreamingIdleTimer.unref?.()
+  }
+  if (config.dreamingEnabled && config.dreamingAutoRun) {
+    dreamingStartupTimer = setTimeout(() => {
+      dreamingStartupTimer = null
+      tryRunDreaming('startup')
+    }, 8000)
+    dreamingStartupTimer.unref?.()
+  }
   function flushSummary(sessionId) {
     const timer = summaryTimers.get(sessionId)
     if (timer) {
@@ -336,6 +406,7 @@ export function apply(ctx, raw) {
       return
     }
     if (event.type === 'turn/start') recallState.delete(sessionId)
+    if (event.type === 'turn/start') clearDreamingIdleTimer()
     if (isChildAgent({ session })) return
     if (event.type === 'turn/start') {
       store.updateReminder(sessionId, {
@@ -369,6 +440,7 @@ export function apply(ctx, raw) {
     }
     if (event.type === 'turn/end') {
       flushSummary(sessionId)
+      scheduleDreamingIdle()
       const reason = event.data?.reason?.kind
       if (reason !== 'completed') return
       const effective = reminderFor(session)
@@ -391,6 +463,12 @@ export function apply(ctx, raw) {
     summaryTimers.clear()
     pendingReminderMarks.clear()
     recallState.clear()
+    clearDreamingIdleTimer()
+    if (dreamingStartupTimer) {
+      clearTimeout(dreamingStartupTimer)
+      dreamingStartupTimer = null
+    }
+    dreamingInFlight = false
     clearInterval(pruneTimer)
     for (const sessionId of [...pendingSummaries.keys()]) flushSummary(sessionId)
     store.flushMetrics?.()

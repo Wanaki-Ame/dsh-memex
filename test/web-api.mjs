@@ -54,6 +54,10 @@ try {
   assert.equal(state.json.auditTotal, 0)
   assert.equal(state.json.reminder.settings.enabled, true)
   assert.equal(state.json.reminder.source, 'config')
+  assert.ok(Array.isArray(state.json.recallLog))
+  assert.equal(state.json.recallTotal, 0)
+  assert.equal(state.json.dream.enabled, true)
+  assert.equal(state.json.dream.mode, 'safe')
 
   const reminder = await call('POST', '/memex/api/reminder', {
     settings: {
@@ -132,6 +136,35 @@ try {
   const missing = await call('DELETE', '/memex/api/records/no-such-record')
   assert.equal(missing.status, 400)
   assert.equal(missing.json.ok, false)
+
+  // Source tab: recall log / Dreaming state and POST /dream dry-run/apply.
+  const duplicateA = await call('POST', '/memex/api/records', { layer: 'L2', kind: 'fact', title: '重复记录', content: '重复内容 dream-demo' })
+  const duplicateB = await call('POST', '/memex/api/records', { layer: 'L2', kind: 'fact', title: '重复记录', content: '重复内容   dream-demo。' })
+  assert.equal(duplicateA.status, 200)
+  assert.equal(duplicateB.status, 200)
+  const stateBeforeDream = await call('GET', '/memex/api/state')
+  assert.equal(stateBeforeDream.json.dream.lastRun, null)
+  const dreamDry = await call('POST', '/memex/api/dream', { dryRun: true })
+  assert.equal(dreamDry.status, 200)
+  assert.equal(dreamDry.json.dryRun, true)
+  assert.ok(dreamDry.json.planned.some(item => item.op === 'merge-duplicates'))
+  let afterDry = await call('GET', '/memex/api/state')
+  assert.equal(afterDry.json.records.filter(record => record.status !== 'archived').length, 2)
+  assert.equal(afterDry.json.dream.lastRun, null)
+  const dreamApply = await call('POST', '/memex/api/dream', { dryRun: false })
+  assert.equal(dreamApply.status, 200)
+  assert.equal(dreamApply.json.dryRun, false)
+  assert.ok(dreamApply.json.applied.some(item => item.op === 'merge-duplicates'))
+  const afterApply = await call('GET', '/memex/api/state')
+  assert.ok(afterApply.json.records.some(record => record.status === 'archived' && record.mergedInto))
+  assert.ok(afterApply.json.dream.lastRun)
+  assert.ok(afterApply.json.dreamLog.length >= 1)
+  assert.equal(afterApply.json.dream.lastRun.id, dreamApply.json.runId)
+  const dreamMethod = await call('GET', '/memex/api/dream')
+  assert.equal(dreamMethod.status, 405)
+  const stateRecall = await call('GET', '/memex/api/state?recallLimit=1&recallOffset=0')
+  assert.equal(stateRecall.json.recallLimit, 1)
+  assert.ok(Array.isArray(stateRecall.json.recallLog))
 
   console.log('memex web API tests passed')
 } finally {

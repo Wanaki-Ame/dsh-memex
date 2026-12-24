@@ -181,6 +181,12 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function formatTimeValue(value) {
+      const raw = Number(value)
+      if (!Number.isFinite(raw) || raw <= 0) return value ? String(value) : ''
+      return new Date(raw).toLocaleString('zh-CN', { hour12: false })
+    }
+
     function RecordEditor({ editing, onChange, onSave, onCancel, saving, error }) {
       const isNew = editing.isNew
       const update = patch => onChange({ ...editing, ...patch })
@@ -198,6 +204,9 @@ window.__ModuleLoader__.load({
           h('span', { className: 'memex-muted' }, editing.id || ''),
         ),
         error ? h('div', { className: 'memex-notice memex-notice-error' }, error) : null,
+        !isNew && editing.provenance ? h('div', { className: 'memex-muted', style: { marginBottom: 8 } },
+          `来源：${editing.provenance.sourceLabel ?? editing.source ?? '用户/面板'} · 证据 ${editing.provenance.evidenceCount ?? 0}`,
+        ) : null,
         h('div', { className: 'memex-row' },
           h(Field, { label: '层级' },
             h('select', {
@@ -635,6 +644,83 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function SourcePanel({ data, saving, onDream }) {
+      const records = data?.records ?? []
+      const byId = new Map(records.map(record => [record.id, record]))
+      const recallLog = data?.recallLog ?? []
+      const dream = data?.dream ?? {}
+      const dreamLog = data?.dreamLog ?? []
+      const fieldLabels = { triggers: '触发词', title: '标题', tags: '标签', content: '正文' }
+      const recordLabel = id => {
+        const record = byId.get(id)
+        if (!record) return '（已删除/已归档）'
+        return `${record.title || record.id}${record.status === 'archived' ? '（已归档）' : ''}`
+      }
+      const whyText = item => {
+        const byField = item.byField ?? {}
+        const parts = []
+        for (const key of ['triggers', 'title', 'tags', 'content']) {
+          const terms = (byField[key] ?? []).slice(0, 2)
+          if (terms.length) parts.push(`${fieldLabels[key]}:${terms.join('+')}`)
+        }
+        if (!parts.length && (item.matched ?? []).length) parts.push(`命中:${item.matched.slice(0, 2).join('+')}`)
+        return parts.join(' ')
+      }
+      const renderRun = (run, compact = false) => h('div', { key: run.id ?? `${run.ts}-${run.trigger}`, style: { marginBottom: compact ? 8 : 4 } },
+        h('div', { className: 'memex-row' },
+          h('strong', null, formatTimeValue(run.ts)),
+          h('span', { className: 'memex-badge' }, run.trigger ?? 'manual'),
+          h('span', { className: 'memex-muted' }, `${run.mode ?? 'safe'}${run.dryRun ? ' · dry-run' : ''}`),
+          h('span', { className: 'memex-muted' }, run.summary ?? ''),
+        ),
+        (run.applied ?? []).length ? h('div', { className: 'memex-muted' }, `已应用：${run.applied.map(item => `${item.op}${item.id ? ` ${item.id}` : ''}`).join('；')}`) : null,
+        (run.suggestions ?? []).length ? h('div', { className: 'memex-muted' }, `建议：${run.suggestions.length} 条`) : null,
+      )
+      return h('div', { className: 'memex-stack' },
+        h('div', { className: 'memex-card' },
+          h('div', { className: 'memex-card-head' },
+            h('h3', null, `最近自动召回（${recallLog.length}）`),
+            h('span', { className: 'memex-muted' }, '只记录标题线索，不存上下文原文'),
+          ),
+          recallLog.length === 0
+            ? h('div', { className: 'memex-empty' }, '还没有自动召回记录。命中 L2 且满足阈值时才会注入并记录。')
+            : recallLog.map(entry => h('div', { key: entry.id, className: 'memex-record' },
+              h('div', { className: 'memex-record-head' },
+                h('strong', null, formatTimeValue(entry.ts)),
+                h('span', { className: 'memex-muted' }, `session ${String(entry.sessionId ?? '').replace(/^session-/, '').slice(0, 8) || '-'} · turn ${entry.turn ?? 0}${entry.truncated ? ' · 已截断' : ''}`),
+              ),
+              (entry.items ?? []).map(item => h('div', { key: item.id, className: 'memex-meta' },
+                h('span', null, recordLabel(item.id)),
+                h('span', null, `分=${item.score ?? 0}`),
+                whyText(item) ? h('span', null, whyText(item)) : null,
+                h('span', null, `来源：${byId.get(item.id)?.provenance?.sourceLabel ?? byId.get(item.id)?.source ?? '-'}`),
+              )),
+            )),
+        ),
+        h('div', { className: 'memex-card' },
+          h('div', { className: 'memex-card-head' },
+            h('h3', null, 'Dreaming 整理'),
+            h('div', { className: 'memex-actions' },
+              h('button', { type: 'button', className: 'memex-btn', disabled: saving || dream.enabled === false, onClick: () => onDream(true) }, '试运行整理'),
+              h('button', { type: 'button', className: 'memex-btn memex-btn-primary', disabled: saving || dream.enabled === false, onClick: () => onDream(false) }, saving ? '整理中…' : '立即整理'),
+            ),
+          ),
+          h('p', { className: 'memex-muted', style: { marginTop: 0 } }, '只整理 global L2：合并完全重复、为空 triggers 补高区分度词；不删除记录、不改正文、不调用模型。冲突/过期/提升只给建议。'),
+          h('div', { className: 'memex-meta' },
+            h('span', null, `状态：${dream.enabled === false ? '已关闭' : dream.autoRun === false ? '仅手动' : '自动 + 手动'}`),
+            h('span', null, `模式：${dream.mode ?? 'safe'}`),
+            h('span', null, `上次：${formatTimeValue(dream.lastDreamAt) || '从未'}`),
+            h('span', null, `日志：${dream.logTotal ?? dreamLog.length}`),
+          ),
+          dream.lastRun ? renderRun(dream.lastRun) : h('div', { className: 'memex-empty' }, '还没有 Dreaming 运行记录。'),
+          dreamLog.length > 0 ? h('details', { style: { marginTop: 8 } },
+            h('summary', { className: 'memex-muted' }, `历史记录（${dreamLog.length}）`),
+            dreamLog.map(run => renderRun(run, true)),
+          ) : null,
+        ),
+      )
+    }
+
     function Overlay() {
       const open = usePanelOpen()
       const [data, setData] = React.useState(null)
@@ -795,6 +881,22 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function runDream(dryRun) {
+        if (!dryRun && !window.confirm('立即整理 global L2？将合并完全重复项、为空 triggers 补词；不会删除记录或改正文。')) return
+        setSaving(true)
+        setError('')
+        setNotice('')
+        try {
+          const result = await request('/dream', 'POST', { dryRun })
+          await refresh()
+          setNotice(`${dryRun ? '试运行完成' : '整理完成'}：${result.summary ?? ''}`)
+        } catch (err) {
+          setError(err?.message ?? String(err))
+        } finally {
+          setSaving(false)
+        }
+      }
+
       const records = data?.records ?? []
       const activeCount = records.filter(record => record.status !== 'archived').length
       const profileChars = profileDraft.length
@@ -825,6 +927,7 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', role: 'tab', className: 'memex-tab', 'aria-selected': tab === 'memories', onClick: () => setTab('memories') }, `记忆（${activeCount}）`),
           h('button', { type: 'button', role: 'tab', className: 'memex-tab', 'aria-selected': tab === 'status', onClick: () => setTab('status') }, '状态'),
           h('button', { type: 'button', role: 'tab', className: 'memex-tab', 'aria-selected': tab === 'reminder', onClick: () => setTab('reminder') }, '提醒'),
+          h('button', { type: 'button', role: 'tab', className: 'memex-tab', 'aria-selected': tab === 'sources', onClick: () => setTab('sources') }, '来源'),
         ),
         h('div', { className: 'memex-body' },
           error ? h('div', { className: 'memex-notice memex-notice-error', role: 'alert' }, error) : null,
@@ -861,6 +964,7 @@ window.__ModuleLoader__.load({
               : records.map(record => h('div', { className: 'memex-record', key: record.id },
                 h('div', { className: 'memex-record-head' },
                   h('span', { className: 'memex-badge' }, `${record.layer}/${record.kind}`),
+                  h('span', { className: 'memex-badge' }, record.provenance?.sourceLabel ?? record.sourceLabel ?? '用户/面板'),
                   h('strong', null, record.title || record.id),
                   h('span', { className: 'memex-record-id' }, record.id),
                   h('span', { className: 'memex-spacer' }),
@@ -871,9 +975,17 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'memex-meta' },
                   h('span', null, `scope: ${record.scope ?? 'global'}`),
                   h('span', null, `v${record.version ?? 0}`),
-                  h('span', null, record.updatedAt ?? record.createdAt ?? ''),
+                  h('span', null, `证据: ${record.provenance?.evidenceCount ?? 0}`),
+                  record.recallCount ? h('span', null, `召回: ${record.recallCount} 次`) : null,
+                  h('span', null, formatTimeValue(record.updatedAt ?? record.createdAt)),
                   record.status === 'archived' ? h('span', null, '已归档') : null,
                 ),
+                (record.provenance?.evidenceRefs?.length ?? 0) > 0 ? h('details', { style: { marginTop: 6 } },
+                  h('summary', { className: 'memex-muted' }, `证据引用（${record.provenance.evidenceRefs.length}）`),
+                  record.provenance.evidenceRefs.map((ref, index) => h('div', { key: `${record.id}-evidence-${index}`, className: 'memex-meta' },
+                    h('span', null, `${ref.sessionId || '-'} t${ref.turn ?? 0}/s${ref.step ?? 0}${ref.quote ? `：${ref.quote}` : ''}`),
+                  )),
+                ) : null,
               )),
           ) : null,
           data && tab === 'status' ? h(StatusPanel, { data }) : null,
@@ -885,6 +997,7 @@ window.__ModuleLoader__.load({
             onReset: resetReminder,
             saving,
           }) : null,
+          data && tab === 'sources' ? h(SourcePanel, { data, saving, onDream: runDream }) : null,
         ),
       ),
       ),

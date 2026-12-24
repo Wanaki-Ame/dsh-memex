@@ -28,6 +28,11 @@ assert.ok(!pre.includes('const message = createUserMessage({'))
 // Recall state is reset per user turn and cleaned up on unload.
 assert.ok(source.includes("if (event.type === 'turn/start') recallState.delete(sessionId)"))
 assert.ok(source.includes('recallState.clear()'))
+assert.ok(source.includes('function scheduleDreamingIdle()'))
+assert.ok(source.includes('function tryRunDreaming('))
+assert.ok(source.includes('dreamIsDue('))
+assert.ok(source.includes('dreamingInFlight'))
+assert.ok(source.includes('clearDreamingIdleTimer()'))
 
 // Child pre-step must not create an empty working session.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'memex-prestep-'))

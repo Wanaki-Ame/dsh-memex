@@ -10,6 +10,10 @@ assert.ok(!/cost-meter|费用明细/.test(code), 'client.js must not depend on t
 assert.match(code, /L2: \['fact', 'doc'\]/, 'layer/kind options must stay aligned with kernel validation')
 assert.match(code, /toLocaleString\('zh-CN'/, 'timestamps must be formatted for display')
 assert.match(code, /filter\(session =>/, 'empty working sessions must not clutter the status panel')
+assert.match(code, /function SourcePanel\(/, 'panel must expose the Sources tab')
+assert.match(code, /tab === 'sources'/, 'Sources tab must be reachable')
+assert.match(code, /async function runDream\(/, 'panel must support Dreaming dry-run/apply')
+assert.match(code, /provenance\?\.sourceLabel/, 'memory cards must show provenance badges')
 let loaded
 const React = {
   createElement() { return {} },

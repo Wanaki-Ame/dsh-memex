@@ -76,9 +76,10 @@ try {
   assert.ok(names.includes('memex_search'))
   assert.ok(names.includes('memex_patch'))
   assert.ok(names.includes('memex_import'))
+  assert.ok(names.includes('memex_dream'))
   assert.ok(!names.includes('memex_distill'))
   assert.ok(!names.includes('memex_commit'))
-  assert.equal(names.length, 12)
+  assert.equal(names.length, 13)
 
   const status = await callTool('memex_status')
   assert.equal(status.ok, true)
@@ -96,8 +97,16 @@ try {
 
   const search = await callTool('memex_search', { query: '7788' })
   assert.ok(search.results.some(result => result.id === patch.id))
+  assert.ok(search.results.some(result => result.id === patch.id && Array.isArray(result.matched)))
+  assert.ok(search.results.some(result => result.id === patch.id && typeof result.source === 'string'))
   const read = await callTool('memex_read', { id: patch.id })
   assert.match(read.content, /7788/)
+  assert.equal(typeof read.source, 'string')
+  assert.equal(read.evidenceStatus, 'unverified')
+  assert.ok(Array.isArray(read.evidence))
+  const dream = await callTool('memex_dream', {})
+  assert.equal(dream.dryRun, true)
+  assert.ok(Array.isArray(dream.suggestions))
 
   const profileRead = await callTool('memex_profile', { action: 'get' })
   assert.equal(profileRead.ok, true)

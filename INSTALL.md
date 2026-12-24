@@ -17,7 +17,7 @@
 
 ### 方式 A：从目录安装（推荐）
 
-1. 拿到发布包目录（例如 `memex-0.2.0/`，或从 tarball 解压）。
+1. 拿到发布包目录（例如 `memex-0.2.1/`，或从 tarball 解压）。
 2. 在 DSH 中打开 **Plugins** → **Add plugin**，选择该目录。
 3. 在 Plugins 列表确认 `memex` 行已启用。
 4. 新建一个会话；旧会话的工具列表可能不会刷新。
@@ -27,17 +27,17 @@
 在有 `plugin_manager` 工具的 DSH 会话中，传入该目录的**绝对路径**：
 
 ```text
-plugin_manager action="install_bundle" target="<绝对路径>/memex-0.2.0"
+plugin_manager action="install_bundle" target="<绝对路径>/memex-0.2.1"
 ```
 
 如果安装返回 `application: applied`，说明已生效。若返回 `incompatible-version`，检查 DSH 版本是否在 `engines.dsh` 范围内；不要跳过版本检查。
 
 ### 方式 C：tarball
 
-`release/memex-0.2.0.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
+`release/memex-0.2.1.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
 
 ```powershell
-tar -xzf memex-0.2.0.tgz
+tar -xzf memex-0.2.1.tgz
 ```
 
 然后按方式 A/B 安装解压出的 `package/` 目录。不要直接修改 profile 的 `package.json` 或 `cordis.patch.yml`。
@@ -46,7 +46,7 @@ tar -xzf memex-0.2.0.tgz
 
 新建会话后，检查：
 
-1. 工具列表中存在 `memex_status`、`memex_index`、`memex_search`、`memex_patch`、`memex_distill` 等 14 个 `memex_*` 工具；
+1. 工具列表中存在 `memex_status`、`memex_index`、`memex_search`、`memex_patch`、`memex_distill`、`memex_dream` 等 15 个 `memex_*` 工具；
 2. skill 目录中存在 `memex-memory`；
 3. 会话指令中出现 `[MEMEX]` section；
 4. 调用：
@@ -103,6 +103,28 @@ memex_cleanup
 | `recallContextChars` | `2000` | 自动召回使用的最近上下文最大字符数 |
 | `recallMaxPerTurn` | `2` | 每个用户问题最多自动召回注入次数 |
 | `recallSkipChild` | `false` | 是否跳过子 Agent 自动召回 |
+| `recallShowSource` | `true` | 召回块是否显示来源 |
+| `recallShowWhy` | `true` | 召回块是否显示命中字段/分数 |
+| `recallSourceChars` | `44` | 每条来源段字符上限 |
+| `recallWhyChars` | `28` | 每条命中说明字符上限 |
+| `recallEvidenceQuote` | `false` | 召回块是否带证据 quote；默认不带 |
+| `recallLogEnabled` | `true` | 是否记录最近自动召回日志 |
+| `recallLogLimit` | `100` | 召回日志上限（0 关闭） |
+| `stateRecallLimit` | `20` | `/state` 默认返回最近召回条数 |
+| `sourceEvidenceChars` | `160` | 工具/面板单条证据 quote 截断字符数 |
+| `dreamingEnabled` | `true` | 启用 Dreaming 子系统 |
+| `dreamingAutoRun` | `true` | 是否后台自动运行 Dreaming |
+| `dreamingMode` | `safe` | `safe` 自动应用安全子集；`suggest` 只建议 |
+| `dreamingIdleMinutes` | `10` | turn/end 后空闲多少分钟触发 |
+| `dreamingCooldownMinutes` | `360` | 后台运行最小冷却分钟数 |
+| `dreamingMaxOps` | `20` | 单次最多应用操作数 |
+| `dreamingMaxRecords` | `500` | 扫描 L2 记录上限 |
+| `dreamingAutoEnrich` | `true` | safe 模式是否给空 triggers 的 global L2 补触发词 |
+| `dreamingAutoArchiveStale` | `false` | 是否自动归档过期未用 L2 |
+| `dreamingStaleDays` | `0` | 0 沿用 staleDays |
+| `dreamingPromoteMinRecalls` | `3` | 提升 L1 建议阈值 |
+| `dreamingLlmEnabled` | `false` | 可选 LLM Dreaming；首版关闭 |
+| `dreamLogLimit` | `20` | Dreaming 运行日志上限 |
 
 配置应通过 DSH 的配置编辑流程写入，不要直接手工改 profile 的 `cordis.patch.yml`。
 
@@ -158,7 +180,7 @@ reminder:
 
 ## 7. MCP 适配
 
-Memex 自带一个无额外依赖的 stdio MCP 服务，入口为 `mcp/cli.js`（安装后也可使用 `memex-mcp` 命令）。它暴露 12 个工具（不包含依赖 DSH 会话事件的 `memex_distill` / `memex_commit`），与 DSH 插件共享同一数据目录；支持 `--config <json>` / `MEMEX_CONFIG` 配置透传和 `MEMEX_KNOWN_TOOLS`。
+Memex 自带一个无额外依赖的 stdio MCP 服务，入口为 `mcp/cli.js`（安装后也可使用 `memex-mcp` 命令）。它暴露 13 个工具（不包含依赖 DSH 会话事件的 `memex_distill` / `memex_commit`），与 DSH 插件共享同一数据目录；支持 `--config <json>` / `MEMEX_CONFIG` 配置透传和 `MEMEX_KNOWN_TOOLS`。
 
 启动：
 
@@ -235,4 +257,4 @@ npm pack --dry-run
 node scripts/package.mjs
 ```
 
-产物默认在当前仓库的 `release/` 下（`memex-0.2.0/` 与 `memex-0.2.0.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。
+产物默认在当前仓库的 `release/` 下（`memex-0.2.1/` 与 `memex-0.2.1.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。

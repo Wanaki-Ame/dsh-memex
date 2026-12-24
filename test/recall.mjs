@@ -70,7 +70,8 @@ const block = formatRecallBlock([
 ], { maxChars: 600, snippetChars: 80 })
 assert.ok(block.text.includes(MEMEX_DATA_NOTICE))
 assert.ok(block.text.includes('外网代理'))
-assert.ok(block.text.includes('（c）'))
+assert.ok(block.text.includes('（c｜'))
+assert.ok(block.text.includes('来源: 用户/面板·证据0'))
 assert.ok(block.text.length <= 600)
 assert.ok(!block.text.includes('sk-abcdefghijklmnopqrstuvwxyz0123456789'))
 assert.deepEqual(block.ids, ['c'])
@@ -108,10 +109,12 @@ assert.ok(!context.includes('MEMEX INJECTION'))
 assert.ok(buildRecallContext({ messages: [], session: { snapshotEvents: () => [] }, working: {} }).length === 0)
 
 const metrics = []
+const recorded = []
 const autoRecords = [...records, { ...base, id: 'j', title: '外网', updatedAt: 5 }]
 const fakeStore = {
   activeRecords: () => autoRecords,
   bumpMetric: name => metrics.push(name),
+  recordRecall: entry => recorded.push(entry),
 }
 const decision = { messages: [{ role: 'user', content: [{ type: 'text', text: '请访问外网' }] }] }
 const working = { reminder: { currentTurn: 1 } }
@@ -119,6 +122,10 @@ const first = autoRecall({ store: fakeStore, config: { recallEnabled: true, reca
 assert.ok(first.notice && first.notice.text.includes('外网'))
 assert.equal(first.notice.ids.includes('c'), true)
 assert.equal(metrics.length, 1)
+assert.equal(recorded.length, 1)
+assert.equal(recorded[0].sessionId, '')
+assert.ok(recorded[0].items.every(item => !('content' in item) && !('title' in item)))
+assert.ok(!JSON.stringify(recorded[0]).includes('请访问外网'))
 const second = autoRecall({ store: fakeStore, config: { recallEnabled: true, recallMaxItems: 3, recallMaxChars: 600, recallSnippetChars: 120, recallMinScore: 3, recallContextChars: 2000, recallMaxPerTurn: 2 }, session: { snapshotEvents: () => [] }, working, decision, projectId: 'current', state: first.state })
 assert.ok(second.notice)
 assert.ok(!second.notice.ids.some(id => first.notice.ids.includes(id)))

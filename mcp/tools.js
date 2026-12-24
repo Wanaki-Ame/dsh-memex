@@ -141,9 +141,18 @@ export function createMcpTools(kernel, { connectionId = `mcp-${process.pid}-${Da
     },
     {
       name: 'memex_metrics',
-      description: '查看 Memex 使用计数：读取、检索、写入、画像、提纯、提交、导入、清理和自动召回。',
+      description: '查看 Memex 使用计数：读取、检索、写入、画像、提纯、提交、导入、清理、自动召回和 Dreaming。',
       inputSchema: objectSchema({}),
       execute: async () => textResult(kernel.metrics()),
+    },
+    {
+      name: 'memex_dream',
+      description: '本地整理 global L2：合并完全重复项、为无 triggers 的记录补高区分度触发词，并给出过期/冲突/近重复/提升建议。不删除记录、不改正文、不调用模型；默认只预览（dry_run=true）。',
+      inputSchema: objectSchema({
+        dry_run: { type: 'boolean', description: '是否只预览；默认 true。设为 false 才应用 safe 操作。' },
+        max_ops: { type: 'integer', description: '可选单次最多应用操作数，受 dreamingMaxOps 限制。' },
+      }),
+      execute: async args => textResult(kernel.dream(args, undefined)),
     },
     {
       name: 'memex_import',
