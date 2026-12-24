@@ -104,7 +104,7 @@ export function apply(ctx, raw) {
     return {
       name: 'memex-sops',
       async list() {
-        const records = store.activeRecords('L3').filter(record => record.kind === 'sop')
+        const records = store.visibleSkillRecords()
         return {
           complete: true,
           candidates: records.map((record, index) => ({
@@ -122,7 +122,13 @@ export function apply(ctx, raw) {
       },
       async get(candidate) {
         const record = store.getRecord(candidate.locator)
-        if (!record || record.status === 'archived' || record.kind !== 'sop') return undefined
+        if (
+          !record
+          || record.status === 'archived'
+          || record.kind !== 'sop'
+          || record.sensitivity === 'private'
+          || (record.scope ?? 'global') !== 'global'
+        ) return undefined
         return { ...candidate, content: String(record.content ?? '') }
       },
     }
