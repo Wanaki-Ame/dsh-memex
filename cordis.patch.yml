@@ -10,6 +10,7 @@
         l1MaxGrowth: 20
         requireEvidence: true
         projectMaxChars: 8000
+        importMaxBytes: 2097152
         reminder:
           enabled: true
           onTurnEnd: true
@@ -28,3 +29,6 @@
         stateRecordLimit: 200
         stateWorkingLimit: 20
         stateAuditLimit: 50
+        lockTimeoutMs: 3000
+        lockStaleMs: 600000
+        allowExternalExport: false

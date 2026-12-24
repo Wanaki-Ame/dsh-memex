@@ -6,14 +6,15 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const testDir = path.join(root, 'test')
 if (!fs.existsSync(testDir)) {
-  console.log('memex: test suite is not included in this package')
-  process.exit(0)
+  console.error('memex: test suite is missing; run from the git checkout with test/ present')
+  process.exit(1)
 }
 
 const tests = [
   'smoke.mjs', 'm3.mjs', 'm4.mjs', 'guards.mjs', 'reminder.mjs', 'web-api.mjs', 'mcp.mjs',
   'markdown.mjs', 'client.mjs', 'prompt.mjs', 'privacy.mjs', 'store.mjs', 'l1.mjs', 'visibility.mjs',
   'concurrency.mjs', 'process.mjs', 'approval.mjs', 'evidence.mjs', 'budget.mjs', 'secrets.mjs',
+  'tool-schema.mjs',
 ]
 for (const test of tests) {
   const file = path.join(testDir, test)

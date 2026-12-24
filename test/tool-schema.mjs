@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const tools = fs.readFileSync(path.join(root, 'lib', 'tools.js'), 'utf8')
+const mcpTools = fs.readFileSync(path.join(root, 'mcp', 'tools.js'), 'utf8')
+
+// memex_commit must accept the same verifiable evidence shape that distill emits
+// and that the kernel verifies. The DSH tool layer rejects undeclared fields.
+const commitStart = tools.indexOf("name: 'memex_commit'")
+const commitEnd = tools.indexOf('const project = defineTool', commitStart)
+const commitBlock = tools.slice(commitStart, commitEnd)
+assert.match(commitBlock, /eventIndex:\s*\{\s*type:\s*'integer'/)
+assert.match(commitBlock, /quoteHash:\s*\{\s*type:\s*'string'/)
+assert.match(commitBlock, /toolCallId:\s*\{\s*type:\s*'string'/)
+
+// MCP intentionally has no distill/commit because it has no DSH session events.
+assert.ok(!mcpTools.includes("name: 'memex_commit'"))
+assert.ok(!mcpTools.includes("name: 'memex_distill'"))
+
+// distill no longer advertises unimplemented focus/scope parameters.
+const distillStart = tools.indexOf("name: 'memex_distill'")
+const distillEnd = tools.indexOf('const commit = defineTool', distillStart)
+const distillBlock = tools.slice(distillStart, distillEnd)
+assert.ok(!distillBlock.includes('focus:'))
+assert.ok(!distillBlock.includes('scope:'))
+
+console.log('memex tool schema tests passed')

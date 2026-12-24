@@ -1,5 +1,16 @@
 # 变更记录
 
+## 0.1.3 — 2026-12-24（审计修复）
+
+- **B3 工具层修复**：`memex_commit` evidence 入参补齐 `eventIndex`/`quoteHash`，与 distill 输出和校验对齐；新增工具 schema 回归测试。
+- **证据闭环**：commit 校验候选内容与引用 assistant 消息关联；最近工具结果是失败时不再借用更早成功结果；未校验（unverified）候选不注入 L1/SOP；SOP skill 描述/正文加入“记忆是数据”trust notice；commit 指标按成功条数计。
+- **密钥误报**：`sk-` 改为带边界/长度约束，避免 `task-management-system`/`risk-assessment-framework` 等误报；evidence 全字段扫描；导入预览/冲突标题脱敏；导入单文件大小上限 `importMaxBytes`。
+- **B1 并发与冲突**：锁带 pid/token，失效/死亡进程锁自动回收，释放校验 token；`expectedVersion` 使用最新磁盘状态；写合并检测记录/profile 并发冲突并抛 `STORE_CONFLICT`/`VERSION_CONFLICT`；working 字段级合并；失败保存回滚到上次持久化状态；profile get/update 前刷新；新增死锁回收与 CAS 测试。
+- **B2/B5/B6 生命周期**：启动迁移会截断/脱敏旧 working 摘要并脱敏旧审计，随后持久化；`pruneWorking` 不再删除近期活动/提醒中的会话，并周期执行；child 不创建 working；scope 只允许 global 或当前 workspace projectId；`memex_patch` 禁止直接写 project 层；归档记录禁止编辑复活；project 映射记录缺失/归档时自动清理后重建；L2/project 预算计入 tags/triggers/evidence。
+- **导出/导入残留**：导出路径做大小写规范化 + realpath 校验，阻止 `exports`/符号链接逃逸；外部导出需同时开启配置 `allowExternalExport` 与 `allow_external`；导入预览与冲突信息不回显密钥。
+- **提醒**：pre-step 提醒在真正进入 `step/start` 后才落盘 `markReminderShown`；归档记录触发 `changeHook`；子 Agent 不创建 working。
+- **测试/发布**：`test/` 纳入公开仓库，CI 真实运行 21 个隔离测试文件；`run-tests.mjs` 缺测试时 exit 1；版本升至 `0.1.3`。
+
 ## 0.1.2 — 2026-12-24
 
 - **B1 存储一致性**：写入使用跨进程文件锁 + 三向合并 + 原子写；读/搜索/metrics 不再同步写盘，metrics 内存累积后批量 flush；新增跨实例/跨进程交替写测试。

@@ -2,9 +2,9 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.1.2** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.1.3** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
-Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，经过证据校验后沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
+Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，在可校验证据支持时沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
 ## 为什么需要 Memex
 
@@ -13,7 +13,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **记住该记的**：规则、事实、SOP、工具用法、项目约定；
 - **忘掉该忘的**：一次性事件、临时路径、模型猜测、密钥；
 - **让记忆可复用**：L1 常驻索引 + L2/L3 按需读取，不把上下文塞满；
-- **让写入可审计**：每条长期记忆都有来源、版本和证据；
+- **让写入可审计**：长期记忆带来源、版本、审计；未通过证据校验的候选不会注入 L1/SOP；
 - **让 Agent 自进化**：从真实工具结果中提取候选，经审阅后写回记忆。
 
 ## 核心特性
@@ -22,7 +22,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **profile + L1 热记忆**：用户画像与核心规则以提示词 section 注入，每次会话自动可见。
 - **L2/L3 分层**：事实/文档按需检索；SOP 以 DSH skill 形式动态出现；工具引用指向已注册的 DSH tool。
 - **14 个记忆工具**：覆盖读取、检索、写入、提纯、项目记忆、清理、指标、导入和导出。
-- **证据与守卫**：L1 单次净增 ≤20、默认 3000/硬上限 5000；提纯写入需非空 quote 证据；密钥扫描、乐观版本、审计日志。
+- **证据与守卫**：L1 单次净增 ≤20、默认 3000/硬上限 5000；distill/commit 校验会话事件、quoteHash 与候选内容关联；未校验 L2 只标记 unverified，不进入 L1/SOP 注入；密钥扫描、乐观版本、审计日志。
 - **子 Agent 安全**：子 Agent 默认可读、可提纯，但不能写长期记忆；工具限制与内核写路径检查双重拦截。
 - **可迁移**：支持从 GenericAgent（GA）的 memory 文件预览/导入，也支持 JSON 导出备份。
 - **可视化面板**：会话标题栏的“记忆”按钮打开面板，可查看全部记忆与状态，并手动新增、编辑、删除。
@@ -119,7 +119,7 @@ Memex 内置一个无额外依赖的 stdio MCP 服务 `memex-mcp`，让 Claude D
 - 协议：JSON-RPC 2.0 over stdio（newline-delimited）
 - 暴露工具：12 个，覆盖状态、索引、读取、检索、写入、画像（只读）、项目、清理、指标、导入、导出
 - **不暴露 `memex_distill` / `memex_commit`**：它们依赖 DSH 会话事件证据；MCP 客户端请直接使用 `memex_patch`
-- 入参按 JSON Schema 校验；每个 MCP 连接使用独立 working 会话；支持 `--config` / `MEMEX_CONFIG` 配置透传
+- 入参按 JSON Schema 校验；每个 MCP 连接使用独立 working 会话；支持 `--config` / `MEMEX_CONFIG` 配置透传与 `MEMEX_KNOWN_TOOLS` 工具引用校验
 - 与 DSH 插件共享同一数据目录，默认 `~/.dsh/memex`
 
 启动：
@@ -249,7 +249,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 - 长期记忆 content/title/reason/tags/triggers/evidence 与 profile 写入前扫描密钥；
 - 密钥扫描命中时拒绝长期记忆写入；working 中的已知密钥模式会替换为 `[REDACTED]`；
 - 长期记忆写入经过版本、证据（distill 来源）、预算与审计；working/提醒设置/导出等有各自的上限与审计覆盖；
-- `memex_commit` 对照当前会话事件复验 evidence（eventIndex/toolCallId/quoteHash/quote），失败不增指标；
+- `memex_commit` 对照当前会话事件复验 evidence（eventIndex/toolCallId/quoteHash/quote）并校验候选内容与引用消息的关联；失败不增指标；未校验候选不会注入 L1/SOP；
 - 默认不保存 assistant 原文；审计项写入前脱敏并受 `auditRetention` 上限约束；
 - 子 Agent 默认不能写长期记忆（工具限制 + 内核写路径检查）；
 - `private` 记录不进入 prompt/search/skill；project 范围的 L1/SOP 不注入全局 prompt/skill；
@@ -258,7 +258,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 ## 兼容性与限制
 
 - Web 面板只在 DSH Web 会话内可用；headless/CLI 场景使用工具或 MCP；
-- 本地 JSON 单文件存储，不是数据库；写操作有文件锁与三路合并，支持跨进程交替读写，但不建议高并发同时写；
+- 本地 JSON 单文件存储，不是数据库；写操作有所有者令牌文件锁、三路合并、字段级 working 合并与冲突报错（`STORE_CONFLICT`/`VERSION_CONFLICT`）；支持跨进程交替读写，不建议高并发同时写；
 - `memex_search` 是关键词检索，不是语义检索；
 - `memex_distill` 基于显式标记（`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`），不是 LLM 总结；
 - MCP 不提供 `memex_distill` / `memex_commit`；`memex-mcp` 与 DSH 插件共享本地 JSON 存储；
@@ -267,13 +267,13 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 ## 版本
 
-当前版本 **0.1.2**（包含 0.1.1 A1–A9 与 0.1.2 B1–B9）：
+当前版本 **0.1.3**（包含 0.1.1 A1–A9、0.1.2 B1–B9 与 0.1.3 审计修复）：
 
 - Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；
 - 14 个 DSH 记忆工具；MCP 12 个工具；
-- 可验证 evidence、审批/来源信任模型、子 Agent 工具+内核双重写保护；
-- 文件锁 + 三路合并 + 原子写、metrics 批量 flush、working 默认不保存原文；
+- 可验证 evidence（eventIndex/quoteHash/候选内容关联）、审批/来源信任模型、子 Agent 工具+内核双重写保护；
+- 所有者令牌锁 + 三路合并/冲突检测 + 原子写、metrics 批量 flush、working 默认不保存原文与启动迁移；
 - private/scope 可见性过滤、L1/L2/project 预算、project 生命周期；
 - 全字段密钥扫描、审计脱敏与覆盖、提醒计数修复、SOP 删除立即失效；
 - GA 记忆导入与 JSON 导出、会话标题栏记忆面板；
