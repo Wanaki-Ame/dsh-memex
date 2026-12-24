@@ -55,6 +55,9 @@ export const Config = z.object({
   profileApproval: z.union([z.const('arg'), z.const('host')]).default('host').description('画像审批模式：host 走 tools/pre-execute 的 ask；arg 仅要求 approved=true（非真实审批）。'),
   subagentWrites: z.boolean().default(false).description('是否允许子 Agent 写 Memex 记忆。'),
   auditRetention: z.number().default(10000).description('审计最多保留条数。'),
+  workingMaxChars: z.number().default(2000).description('working 的 key_info/summary 单字段最大字符数；超过截断。'),
+  workingMaxSessions: z.number().default(50).description('working 最多保留的会话数；超过按更新时间裁剪。'),
+  workingTtlDays: z.number().default(30).description('working 会话过期天数；0 表示不按时间清理。'),
   profileSectionOrder: z.number().default(0).description('用户画像 section 的 order；0 表示自动。'),
   indexSectionOrder: z.number().default(0).description('L1 section 的 order；0 表示自动。'),
 })
@@ -67,6 +70,8 @@ export function apply(ctx, raw) {
   }
 
   const store = new MemexStore(config, ctx.logger)
+  const prunedWorking = store.pruneWorking()
+  if (prunedWorking.length > 0) ctx.logger.info?.(`memex: pruned ${prunedWorking.length} stale working session(s)`)
   const kernel = new MemexKernel(store, config, ctx, ctx.logger)
   if (typeof ctx.inject === 'function') {
     ctx.inject(['webServer'], scope => {
@@ -214,9 +219,10 @@ export function apply(ctx, raw) {
     const sessionId = session?.id
     if (!sessionId || !event || typeof event !== 'object') return
     if (event.type === 'assistant/message') {
+      if (isChildAgent({ session })) return
       const text = textOfContent(event.data?.message?.content)
       if (text) {
-        const summary = summarizeAssistantText(text)
+        const summary = summarizeAssistantText(text, config.workingMaxChars)
         store.setWorking(sessionId, { summary })
       }
       return

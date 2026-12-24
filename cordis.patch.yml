@@ -20,3 +20,6 @@
         requireApprovalForProfile: true
         profileApproval: host
         subagentWrites: false
+        workingMaxChars: 2000
+        workingMaxSessions: 50
+        workingTtlDays: 30
