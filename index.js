@@ -27,7 +27,8 @@ export const Config = z.object({
   profileMaxChars: z.number().default(1500).description('用户画像注入预算（字符）。'),
   l1MaxChars: z.number().default(3000).description('L1 索引预算（字符）；硬上限 5000。'),
   l1MaxGrowth: z.number().default(20).description('L1 单次修改的最大净增（字符）。'),
-  l2MaxBytes: z.number().default(30720).description('每个 scope 的 L2 事实最大字节数。'),
+  l2MaxBytes: z.number().default(30720).description('每个 scope 的 L2 记录（fact + doc）最大字节数。'),
+  projectMaxChars: z.number().default(8000).description('project scope 内容字符上限。'),
   l3MaxLines: z.number().default(100).description('单条 L3 SOP 最大行数。'),
   l3MaxChars: z.number().default(10240).description('单条 L3 SOP 最大字符数。'),
   maxDocChars: z.number().default(200000).description('单条 doc 记录最大字符数。'),
@@ -58,6 +59,10 @@ export const Config = z.object({
   workingMaxChars: z.number().default(2000).description('working 的 key_info/summary 单字段最大字符数；超过截断。'),
   workingMaxSessions: z.number().default(50).description('working 最多保留的会话数；超过按更新时间裁剪。'),
   workingTtlDays: z.number().default(30).description('working 会话过期天数；0 表示不按时间清理。'),
+  workingCaptureSummary: z.boolean().default(false).description('是否把 assistant 文本脱敏截断后写入 working.summary；默认关闭。'),
+  stateRecordLimit: z.number().default(200).description('/state 单页最大记录数。'),
+  stateWorkingLimit: z.number().default(20).description('/state 单页最大 working 会话数。'),
+  stateAuditLimit: z.number().default(50).description('/state 单页最大审计条数。'),
   profileSectionOrder: z.number().default(0).description('用户画像 section 的 order；0 表示自动。'),
   indexSectionOrder: z.number().default(0).description('L1 section 的 order；0 表示自动。'),
 })
@@ -80,6 +85,31 @@ export function apply(ctx, raw) {
   const corruptFiles = store.corruptFiles()
   if (corruptFiles.length > 0) ctx.logger.warn?.(`memex: found ${corruptFiles.length} quarantined store file(s): ${corruptFiles.join(', ')}`)
   const kernel = new MemexKernel(store, config, ctx, ctx.logger)
+  const summaryTimers = new Map()
+  const pendingSummaries = new Map()
+  function flushSummary(sessionId) {
+    const timer = summaryTimers.get(sessionId)
+    if (timer) {
+      clearTimeout(timer)
+      summaryTimers.delete(sessionId)
+    }
+    const summary = pendingSummaries.get(sessionId)
+    pendingSummaries.delete(sessionId)
+    if (typeof summary === 'string' && summary !== '') {
+      try { store.setWorking(sessionId, { summary }) } catch (error) {
+        ctx.logger.warn?.(`memex: summary write failed: ${error?.message ?? error}`)
+      }
+    }
+  }
+  function scheduleSummary(sessionId, text) {
+    if (!config.workingCaptureSummary) return
+    pendingSummaries.set(sessionId, summarizeAssistantText(text, config.workingMaxChars))
+    const previous = summaryTimers.get(sessionId)
+    if (previous) clearTimeout(previous)
+    const timer = setTimeout(() => flushSummary(sessionId), 400)
+    timer.unref?.()
+    summaryTimers.set(sessionId, timer)
+  }
   if (typeof ctx.inject === 'function') {
     ctx.inject(['webServer'], scope => {
       registerWebApi(scope, { store, kernel, config, logger: ctx.logger, webServer: scope.webServer })
@@ -184,7 +214,7 @@ export function apply(ctx, raw) {
 
   ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next()
-    if (!decision || decision.kind === 'reject' || payload?.signal?.aborted) return decision
+    if (!decision || decision.kind !== 'enter' || payload?.signal?.aborted) return decision
     const sessionId = payload?.agent?.session?.id
     if (!sessionId) return decision
     if (isChildAgent(payload?.agent)) return decision
@@ -209,7 +239,9 @@ export function apply(ctx, raw) {
     const text = buildReminderText({
       reason,
       steps: reminder.stepsSinceReminder ?? 0,
-      turnSteps: reminder.turnSteps ?? 0,
+      turnSteps: reason === 'turn-end'
+        ? (reminder.pendingTurnEndSteps ?? reminder.turnSteps ?? 0)
+        : (reminder.turnSteps ?? 0),
     })
     store.markReminderShown(sessionId, { turn: reminder.currentTurn ?? 0 })
     const message = createUserMessage({
@@ -220,7 +252,8 @@ export function apply(ctx, raw) {
   }, { prepend: true })
 
   ctx.on('tools/pre-execute', async (exec, next) => {
-    if (config.profileApproval === 'host'
+    if (config.requireApprovalForProfile
+      && config.profileApproval === 'host'
       && exec?.name === 'memex_profile'
       && (exec?.arguments?.action === 'append' || exec?.arguments?.action === 'replace')) {
       return { kind: 'ask', reason: '是否批准这次 Memex 用户画像变更？' }
@@ -234,10 +267,7 @@ export function apply(ctx, raw) {
     if (event.type === 'assistant/message') {
       if (isChildAgent({ session })) return
       const text = textOfContent(event.data?.message?.content)
-      if (text) {
-        const summary = summarizeAssistantText(text, config.workingMaxChars)
-        store.setWorking(sessionId, { summary })
-      }
+      if (text) scheduleSummary(sessionId, text)
       return
     }
     if (isChildAgent({ session })) return
@@ -264,18 +294,29 @@ export function apply(ctx, raw) {
       return
     }
     if (event.type === 'turn/end') {
+      flushSummary(sessionId)
       const reason = event.data?.reason?.kind
       if (reason !== 'completed') return
       const effective = reminderFor(session)
       const reminder = store.getReminder(sessionId)
       const currentTurn = Number(event.data?.turn) || reminder.currentTurn || 0
       if (shouldRemindOnTurnEnd(reminder, effective, currentTurn)) {
-        store.updateReminder(sessionId, { pendingTurnEnd: true })
+        store.updateReminder(sessionId, {
+          pendingTurnEnd: true,
+          pendingTurnEndSteps: reminder.turnSteps ?? 0,
+        })
       }
     }
   })
 
   ctx.effect(() => () => {
+    for (const sessionId of [...summaryTimers.keys()]) {
+      const timer = summaryTimers.get(sessionId)
+      if (timer) clearTimeout(timer)
+    }
+    summaryTimers.clear()
+    for (const sessionId of [...pendingSummaries.keys()]) flushSummary(sessionId)
+    store.flushMetrics?.()
     ctx.logger.info?.('memex: unloaded')
   })
 

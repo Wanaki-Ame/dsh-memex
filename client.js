@@ -654,7 +654,11 @@ window.__ModuleLoader__.load({
         setError('')
         setNotice('')
         try {
-          await request('/profile', 'POST', { content: profileDraft, reason: '用户在 Memex 面板手动编辑用户画像' })
+          await request('/profile', 'POST', {
+            content: profileDraft,
+            reason: '用户在 Memex 面板手动编辑用户画像',
+            ...(typeof data?.profile?.version === 'number' ? { expectedVersion: data.profile.version } : {}),
+          })
           await refresh()
           setNotice('用户画像已保存')
         } catch (err) {

@@ -1,6 +1,6 @@
 {
   "name": "dsh-memex",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": false,
   "description": "Memex：DeepSeek Harness 的自带长期记忆与自进化插件。",
   "license": "MIT",

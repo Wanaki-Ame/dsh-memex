@@ -21,16 +21,18 @@ const EVIDENCE = {
       sessionId: { type: 'string' },
       turn: { type: 'integer' },
       step: { type: 'integer' },
+      eventIndex: { type: 'integer' },
       toolCallId: { type: 'string' },
       quote: { type: 'string' },
+      quoteHash: { type: 'string' },
     },
     additionalProperties: false,
   },
 }
 
-export function createMcpTools(kernel) {
+export function createMcpTools(kernel, { connectionId = `mcp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}` } = {}) {
   const exec = {}
-  const sessionExec = { agent: { session: { id: 'mcp' } } }
+  const sessionExec = { agent: { session: { id: connectionId } } }
 
   return [
     {
@@ -118,41 +120,13 @@ export function createMcpTools(kernel) {
       },
     },
     {
-      name: 'memex_commit',
-      description: '批量应用提纯候选。每个候选都经过与 memex_patch 相同的 L1/证据/密钥守卫；逐项报告部分失败。',
-      inputSchema: objectSchema({
-        candidates: {
-          type: 'array',
-          description: '候选记录数组。',
-          items: {
-            type: 'object',
-            properties: {
-              layer: LAYER,
-              kind: KIND,
-              title: { type: 'string' },
-              content: { type: 'string' },
-              reason: { type: 'string' },
-              trigger: { type: 'string' },
-              future_use: { type: 'string' },
-              confidence: { type: 'number' },
-              evidence: EVIDENCE,
-              scope: { type: 'string' },
-              expectedVersion: { type: 'integer' },
-            },
-            required: ['layer', 'kind', 'content', 'reason'],
-            additionalProperties: false,
-          },
-        },
-      }, ['candidates']),
-      execute: async args => textResult(kernel.commit(args, exec)),
-    },
-    {
       name: 'memex_project',
       description: '读取、设置或清除当前 workspace 的项目记忆。使用指定路径或 MCP 进程工作目录；不会创建 junction，也不会改变工作目录。',
       inputSchema: objectSchema({
         action: { type: 'string', enum: ['get', 'set', 'clear'], description: 'get、set 或 clear。' },
         path: { type: 'string', description: '可选 workspace 路径；默认使用 MCP 进程工作目录。' },
         content: { type: 'string', description: 'set 时的项目记忆内容。' },
+        expectedVersion: { type: 'integer', description: '可选乐观版本检查。' },
       }, ['action']),
       execute: async args => textResult(kernel.project(args, exec)),
     },
@@ -162,7 +136,7 @@ export function createMcpTools(kernel) {
       inputSchema: objectSchema({
         stale_days: { type: 'integer', description: '过期候选的天数阈值；默认使用配置的 staleDays。' },
       }),
-      execute: async args => textResult(kernel.cleanup(args)),
+      execute: async args => textResult(kernel.cleanup(args, exec)),
     },
     {
       name: 'memex_metrics',

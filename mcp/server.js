@@ -29,6 +29,47 @@ function resultResponse(id, result) {
   return { jsonrpc: '2.0', id, result }
 }
 
+function validateSchema(schema, value, path = 'arguments') {
+  if (!schema || typeof schema !== 'object') return ''
+  if (schema.enum && !schema.enum.some(item => item === value)) return `${path} must be one of ${schema.enum.join(', ')}`
+  if (schema.type === 'object') {
+    if (!isRecord(value)) return `${path} must be an object`
+    for (const key of schema.required ?? []) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) return `${path}.${key} is required`
+    }
+    if (schema.additionalProperties === false) {
+      for (const key of Object.keys(value)) {
+        if (!schema.properties || !Object.prototype.hasOwnProperty.call(schema.properties, key)) {
+          return `${path}.${key} is not allowed`
+        }
+      }
+    }
+    for (const [key, item] of Object.entries(value)) {
+      const childSchema = schema.properties?.[key]
+      if (childSchema) {
+        const error = validateSchema(childSchema, item, `${path}.${key}`)
+        if (error) return error
+      }
+    }
+    return ''
+  }
+  if (schema.type === 'array') {
+    if (!Array.isArray(value)) return `${path} must be an array`
+    if (schema.items) {
+      for (let index = 0; index < value.length; index++) {
+        const error = validateSchema(schema.items, value[index], `${path}[${index}]`)
+        if (error) return error
+      }
+    }
+    return ''
+  }
+  if (schema.type === 'string' && typeof value !== 'string') return `${path} must be a string`
+  if (schema.type === 'boolean' && typeof value !== 'boolean') return `${path} must be a boolean`
+  if (schema.type === 'integer' && !Number.isInteger(value)) return `${path} must be an integer`
+  if (schema.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) return `${path} must be a number`
+  return ''
+}
+
 export class MemexMcpServer {
   constructor({ tools, serverInfo, instructions, logger }) {
     this.tools = tools
@@ -146,8 +187,15 @@ export class MemexMcpServer {
       error.code = ERRORS.invalidParams
       throw error
     }
+    const args = params.arguments ?? {}
+    const validationError = validateSchema(tool.inputSchema, args)
+    if (validationError) {
+      const error = new Error(`Invalid arguments: ${validationError}`)
+      error.code = ERRORS.invalidParams
+      throw error
+    }
     try {
-      const result = await tool.execute(params.arguments ?? {})
+      const result = await tool.execute(args)
       return {
         content: [{ type: 'text', text: result.text }],
         ...(result.isError === true ? { isError: true } : {}),

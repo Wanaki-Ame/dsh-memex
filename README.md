@@ -2,7 +2,7 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.1.0** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.1.2** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
 Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，经过证据校验后沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
@@ -37,7 +37,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 | `L1` | 短规则、索引、指针 | 每次会话的 `memex-index` section |
 | `L2` | 环境事实、决策、长文档 | 按需 `memex_read` / `memex_search` |
 | `L3` | 场景 SOP（skill）、工具引用（tool_ref） | 按需加载 skill / 工具 |
-| `L4` | 会话历史 | 由 DSH session log 保存；Memex 不复制完整 L4，只保留脱敏截断的 working 摘要 |
+| `L4` | 会话历史 | 由 DSH session log 保存；Memex 不复制完整 L4，默认不保存 assistant 原文（可显式开启脱敏截断摘要） |
 | `working` | 当前任务约束、进度、摘要 | 当前会话短期状态；默认单字段 ≤2000 字符、最多 50 会话、30 天 TTL |
 
 ## 工作方式
@@ -66,7 +66,7 @@ flowchart LR
 
 ### 安装
 
-1. 下载 [v0.1.0 发布包](https://github.com/Wanaki-Ame/dsh-memex/releases/tag/v0.1.0) 并解压；
+1. 从 [Releases](https://github.com/Wanaki-Ame/dsh-memex/releases) 下载最新发布包并解压；
 2. 在 DSH 中打开 **Plugins → Add plugin**，选择解压后的目录；
 3. 确认 `memex` 插件行已启用；
 4. 新建会话，调用：
@@ -117,8 +117,9 @@ Memex 内置一个无额外依赖的 stdio MCP 服务 `memex-mcp`，让 Claude D
 
 - 入口：`mcp/cli.js`（安装包后也可使用 `memex-mcp` 命令）
 - 协议：JSON-RPC 2.0 over stdio（newline-delimited）
-- 暴露工具：13 个，覆盖状态、索引、读取、检索、写入、画像、项目、清理、指标、导入、导出
-- **不暴露 `memex_distill`**：它依赖 DSH 会话事件，MCP 客户端没有这些事件；请直接使用 `memex_patch` / `memex_commit`
+- 暴露工具：12 个，覆盖状态、索引、读取、检索、写入、画像（只读）、项目、清理、指标、导入、导出
+- **不暴露 `memex_distill` / `memex_commit`**：它们依赖 DSH 会话事件证据；MCP 客户端请直接使用 `memex_patch`
+- 入参按 JSON Schema 校验；每个 MCP 连接使用独立 working 会话；支持 `--config` / `MEMEX_CONFIG` 配置透传
 - 与 DSH 插件共享同一数据目录，默认 `~/.dsh/memex`
 
 启动：
@@ -150,7 +151,7 @@ MCP 客户端配置示例：
 
 - `--data-dir` 省略时使用 `MEMEX_DATA_DIR`，再回退到 `~/.dsh/memex`；
 - MCP 模式下 `memex_profile` 只读，写入被禁用；修改画像请在 DSH 面板或审批流程中完成；
-- MCP 进程与 DSH 插件共用本地 JSON 存储，**不要同时写入**同一份数据目录。
+- MCP 进程与 DSH 插件共用本地 JSON 存储，通过文件锁 + 三路合并支持跨进程交替读写；仍建议单实例使用并保留备份。
 
 ## 配置
 
@@ -162,6 +163,8 @@ MCP 客户端配置示例：
 | `profileMaxChars` | `1500` | 用户画像注入预算 |
 | `l1MaxChars` | `3000` | L1 索引预算（硬上限 5000） |
 | `l1MaxGrowth` | `20` | L1 单次净增上限 |
+| `l2MaxBytes` | `30720` | L2 同 scope（fact + doc）字节上限 |
+| `projectMaxChars` | `8000` | project scope 内容字符上限 |
 | `requireEvidence` | `true` | 提纯写入是否要求证据 |
 | `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`oncePerConversation`、`everySteps`、`minSteps`、`projects` |
 | `injectDirtyHint` | `true` | `memex_distill` 找到未提交候选时注入提醒 |
@@ -172,6 +175,10 @@ MCP 客户端配置示例：
 | `workingMaxChars` | `2000` | working 的 key_info/summary 单字段上限 |
 | `workingMaxSessions` | `50` | working 最多保留会话数 |
 | `workingTtlDays` | `30` | working 会话过期天数；0 表示不按时间清理 |
+| `workingCaptureSummary` | `false` | 是否把 assistant 文本脱敏截断后写入 working.summary；默认关闭 |
+| `stateRecordLimit` | `200` | `/state` 单页最大记录数 |
+| `stateWorkingLimit` | `20` | `/state` 单页最大 working 会话数 |
+| `stateAuditLimit` | `50` | `/state` 单页最大审计条数 |
 
 ### 记忆整理提醒
 
@@ -239,9 +246,11 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 - 记忆保存在本地：默认 `~/.dsh/memex/store.json`；
 - 不联网，不调用外部记忆服务；
-- 长期记忆 content/title 与 profile 写入前扫描密钥；working 摘要会脱敏并截断；
+- 长期记忆 content/title/reason/tags/triggers/evidence 与 profile 写入前扫描密钥；
 - 密钥扫描命中时拒绝长期记忆写入；working 中的已知密钥模式会替换为 `[REDACTED]`；
 - 长期记忆写入经过版本、证据（distill 来源）、预算与审计；working/提醒设置/导出等有各自的上限与审计覆盖；
+- `memex_commit` 对照当前会话事件复验 evidence（eventIndex/toolCallId/quoteHash/quote），失败不增指标；
+- 默认不保存 assistant 原文；审计项写入前脱敏并受 `auditRetention` 上限约束；
 - 子 Agent 默认不能写长期记忆（工具限制 + 内核写路径检查）；
 - `private` 记录不进入 prompt/search/skill；project 范围的 L1/SOP 不注入全局 prompt/skill；
 - 可通过 `memex_export` 随时备份。
@@ -249,24 +258,26 @@ memex_import path="<GA memory 目录>" dry_run=true
 ## 兼容性与限制
 
 - Web 面板只在 DSH Web 会话内可用；headless/CLI 场景使用工具或 MCP；
-- 本地 JSON 单文件存储，不是数据库；
+- 本地 JSON 单文件存储，不是数据库；写操作有文件锁与三路合并，支持跨进程交替读写，但不建议高并发同时写；
 - `memex_search` 是关键词检索，不是语义检索；
 - `memex_distill` 基于显式标记（`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`），不是 LLM 总结；
-- MCP 不提供 `memex_distill`；`memex-mcp` 与 DSH 插件共享本地 JSON 存储，**不支持多进程并发写**，不要同时运行；
+- MCP 不提供 `memex_distill` / `memex_commit`；`memex-mcp` 与 DSH 插件共享本地 JSON 存储；
 - `profileApproval` 默认 `host`，需要宿主支持审批；`arg` 模式只是要求 `approved=true`，不是真实审批；
-- 真实父 Agent 的批量提交、MCP 与 DSH 同时写、session fork/replay 尚未端到端验证。
+- 真实父 Agent 的批量提交、高并发同时写、session fork/replay 尚未端到端验证。
 
 ## 版本
 
-当前发布版本 **0.1.0**；`0.1.1` 优化改进在 `0.1.1` 分支（尚未发布）：
+当前版本 **0.1.2**（包含 0.1.1 A1–A9 与 0.1.2 B1–B9）：
 
-- 首个公开版本，包含 Host、Web Client 与 MCP 三部分；
+- Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；
-- 14 个记忆工具；
-- 证据守卫、审计、子 Agent 写保护；
-- GA 记忆导入与 JSON 导出；
-- 会话标题栏记忆面板，支持查看、编辑、新增、删除；
-- `memex-mcp` stdio MCP 适配。
+- 14 个 DSH 记忆工具；MCP 12 个工具；
+- 可验证 evidence、审批/来源信任模型、子 Agent 工具+内核双重写保护；
+- 文件锁 + 三路合并 + 原子写、metrics 批量 flush、working 默认不保存原文；
+- private/scope 可见性过滤、L1/L2/project 预算、project 生命周期；
+- 全字段密钥扫描、审计脱敏与覆盖、提醒计数修复、SOP 删除立即失效；
+- GA 记忆导入与 JSON 导出、会话标题栏记忆面板；
+- `memex-mcp` stdio MCP 适配（含 schema 校验与配置透传）。
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 

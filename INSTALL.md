@@ -17,7 +17,7 @@
 
 ### 方式 A：从目录安装（推荐）
 
-1. 拿到发布包目录（例如 `memex-0.1.0/`，或从 tarball 解压）。
+1. 拿到发布包目录（例如 `memex-0.1.2/`，或从 tarball 解压）。
 2. 在 DSH 中打开 **Plugins** → **Add plugin**，选择该目录。
 3. 在 Plugins 列表确认 `memex` 行已启用。
 4. 新建一个会话；旧会话的工具列表可能不会刷新。
@@ -27,17 +27,17 @@
 在有 `plugin_manager` 工具的 DSH 会话中，传入该目录的**绝对路径**：
 
 ```text
-plugin_manager action="install_bundle" target="<绝对路径>/memex-0.1.0"
+plugin_manager action="install_bundle" target="<绝对路径>/memex-0.1.2"
 ```
 
 如果安装返回 `application: applied`，说明已生效。若返回 `incompatible-version`，检查 DSH 版本是否在 `engines.dsh` 范围内；不要跳过版本检查。
 
 ### 方式 C：tarball
 
-`release/memex-0.1.0.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
+`release/memex-0.1.2.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
 
 ```powershell
-tar -xzf memex-0.1.0.tgz
+tar -xzf memex-0.1.2.tgz
 ```
 
 然后按方式 A/B 安装解压出的 `package/` 目录。不要直接修改 profile 的 `package.json` 或 `cordis.patch.yml`。
@@ -80,6 +80,12 @@ memex_cleanup
 | `workingMaxChars` | `2000` | working 的 key_info/summary 单字段上限 |
 | `workingMaxSessions` | `50` | working 最多保留会话数 |
 | `workingTtlDays` | `30` | working 会话过期天数；0 表示不按时间清理 |
+| `l2MaxBytes` | `30720` | L2 同 scope（fact + doc）字节上限 |
+| `projectMaxChars` | `8000` | project scope 内容字符上限 |
+| `workingCaptureSummary` | `false` | 是否把 assistant 文本脱敏截断后写入 working.summary |
+| `stateRecordLimit` | `200` | `/state` 单页最大记录数 |
+| `stateWorkingLimit` | `20` | `/state` 单页最大 working 会话数 |
+| `stateAuditLimit` | `50` | `/state` 单页最大审计条数 |
 
 配置应通过 DSH 的配置编辑流程写入，不要直接手工改 profile 的 `cordis.patch.yml`。
 
@@ -134,7 +140,7 @@ reminder:
 
 ## 7. MCP 适配
 
-Memex 自带一个无额外依赖的 stdio MCP 服务，入口为 `mcp/cli.js`（安装后也可使用 `memex-mcp` 命令）。它暴露 13 个工具（不包含依赖 DSH 会话事件的 `memex_distill`），与 DSH 插件共享同一数据目录。
+Memex 自带一个无额外依赖的 stdio MCP 服务，入口为 `mcp/cli.js`（安装后也可使用 `memex-mcp` 命令）。它暴露 12 个工具（不包含依赖 DSH 会话事件的 `memex_distill` / `memex_commit`），与 DSH 插件共享同一数据目录；支持 `--config <json>` / `MEMEX_CONFIG` 配置透传和 `MEMEX_KNOWN_TOOLS`。
 
 启动：
 
@@ -159,8 +165,8 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 
 - `--data-dir` 省略时使用 `MEMEX_DATA_DIR`，再回退到 `~/.dsh/memex`；
 - MCP 模式下 `memex_profile` 只读，写入被禁用；修改画像请在 DSH 面板或审批流程中完成；
-- MCP 进程与 DSH 插件共用本地 JSON 存储，**不要同时写入**同一份数据目录；
-- MCP 不提供 `memex_distill`，请使用 `memex_patch` 或 `memex_commit` 写入。
+- MCP 进程与 DSH 插件共用本地 JSON 存储，通过文件锁 + 三路合并支持跨进程交替读写；仍建议保留备份并避免高并发写入；
+- MCP 不提供 `memex_distill` / `memex_commit`，请使用 `memex_patch` 写入。
 
 ## 8. 常见问题
 
@@ -188,12 +194,12 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 
 ## 9. 已知限制（0.1.x）
 
-- 存储是单个本地 JSON 文件，不是数据库；**不支持多进程并发写**，不要同时运行 DSH 与 MCP 写同一 dataDir。
+- 存储是单个本地 JSON 文件，不是数据库；写操作有文件锁与三路合并，支持跨进程交替读写，但不建议高并发同时写。
 - `memex_search` 是关键词检索，不是语义/向量检索。
 - `memex_distill` 基于显式 marker（`Rule:`/`Decision:`/`Fact:`/`Note:`/`SOP:`/`Conclusion:`），不是 LLM 总结。
 - Web 面板只在 DSH Web 会话内可用；headless/CLI 场景使用工具或 MCP。
 - `profileApproval` 默认 `host`，依赖宿主审批支持；`arg` 模式只是要求 `approved=true`，不是真实审批。
-- 真实父 Agent 的 `memex_commit` 工具调用、MCP 与 DSH 同时写、session fork/replay 尚未做端到端验证。
+- 真实父 Agent 的 `memex_commit` 工具调用、高并发同时写、session fork/replay 尚未做端到端验证。
 
 ## 10. 发布/校验命令
 
@@ -211,4 +217,4 @@ npm pack --dry-run
 node scripts/package.mjs
 ```
 
-产物默认在当前仓库的 `release/` 下（`memex-0.1.0/` 与 `memex-0.1.0.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。
+产物默认在当前仓库的 `release/` 下（`memex-0.1.2/` 与 `memex-0.1.2.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。

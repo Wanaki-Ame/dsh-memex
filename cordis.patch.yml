@@ -9,6 +9,7 @@
         l1MaxChars: 3000
         l1MaxGrowth: 20
         requireEvidence: true
+        projectMaxChars: 8000
         reminder:
           enabled: true
           onTurnEnd: true
@@ -23,3 +24,7 @@
         workingMaxChars: 2000
         workingMaxSessions: 50
         workingTtlDays: 30
+        workingCaptureSummary: false
+        stateRecordLimit: 200
+        stateWorkingLimit: 20
+        stateAuditLimit: 50

@@ -1,5 +1,17 @@
 # 变更记录
 
+## 0.1.2 — 2026-12-24
+
+- **B1 存储一致性**：写入使用跨进程文件锁 + 三向合并 + 原子写；读/搜索/metrics 不再同步写盘，metrics 内存累积后批量 flush；新增跨实例/跨进程交替写测试。
+- **B2 working 隐私与有界化**：默认不保存 assistant 原文（`workingCaptureSummary=false`）；开启时脱敏截断并 400ms 去抖；`/state` 支持分页上限与总数、working 按更新时间排序；TTL/数量裁剪保留。
+- **B3 可验证证据**：distill 只取成功工具结果之后、排除代码块/引用，evidence 增加 `eventIndex`/`toolCallId`/`quoteHash`；commit 对照会话事件复验，失败不增指标；读 `ownEvents()`（回退 `snapshotEvents()`）；删除未使用的 distill `focus/scope` 参数。
+- **B4 审批与来源**：`profileApproval` 默认 `host`，两种模式均尊重 `requireApprovalForProfile`；MCP profile 只读；profile 支持 `expectedVersion` 与 actor 审计。
+- **B5 预算与项目生命周期**：L2 按 scope 统计 fact+doc 字节；scope 白名单；project 字符上限、路径大小写规范化、跨 workspace 路径限制、`expectedVersion`；project clear 归档记录并审计。
+- **B6 密钥与审计**：扩展密钥正则（JWT/Slack/GitLab/AWS/Stripe 等）；patch 全字段扫描 tags/triggers/reason/evidence；working 脱敏；审计项脱敏、保留上限；补 working/reminder/cleanup/export/import/project-clear 审计。
+- **B7 提醒与生命周期**：turn-end 保留 pending 步骤数；pre-step 仅在 enter decision 后标记；child 不发提示；删除/归档 L3 触发 changeHook 立即失效。
+- **B8 MCP**：入参 schema 校验；移除无会话证据的 `memex_commit`（12 工具）；per-connection working；`--config`/`MEMEX_CONFIG` 配置透传；可选 `MEMEX_KNOWN_TOOLS`。
+- **B9 测试/版本**：新增并发、跨进程、证据、预算、密钥、审批测试；`npm test` 覆盖 20 个隔离测试文件；新增 CI workflow；版本升至 `0.1.2`。
+
 ## 0.1.1 — 2026-12-24（未发布）
 
 - 提示词 section 关闭 DSH 插值，避免记忆内容中的 `{{...}}` 被当作模板。
