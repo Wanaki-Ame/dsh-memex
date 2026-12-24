@@ -187,6 +187,7 @@ export function apply(ctx, raw) {
     if (!decision || decision.kind === 'reject' || payload?.signal?.aborted) return decision
     const sessionId = payload?.agent?.session?.id
     if (!sessionId) return decision
+    if (isChildAgent(payload?.agent)) return decision
     const state = store.getWorking(sessionId)
     if (config.injectDirtyHint && state.dirty && !state.hintShown) {
       store.markHintShown(sessionId)
@@ -196,7 +197,6 @@ export function apply(ctx, raw) {
       })
       return { ...decision, messages: [...(decision.messages ?? []), message] }
     }
-    if (isChildAgent(payload?.agent)) return decision
     const effective = reminderFor(payload.agent.session)
     const reminder = state.reminder ?? {}
     if ((!effective.enabled || !effective.onTurnEnd) && reminder.pendingTurnEnd) {

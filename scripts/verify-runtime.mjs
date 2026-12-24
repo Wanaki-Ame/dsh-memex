@@ -29,10 +29,10 @@ check(pkg.exports?.['.'] === './index.js', 'missing . export')
 check(pkg.files?.includes('index.js') && pkg.files?.includes('lib'), 'files must include runtime files')
 
 const required = [
-  'index.js', 'client.js', 'lib/config.js', 'lib/kernel.js', 'lib/reminder.js', 'lib/store.js', 'lib/tools.js', 'lib/util.js', 'lib/web-api.js',
+  'index.js', 'client.js', 'lib/config.js', 'lib/kernel.js', 'lib/prompt.js', 'lib/reminder.js', 'lib/store.js', 'lib/tools.js', 'lib/util.js', 'lib/web-api.js',
   'mcp/cli.js', 'mcp/server.js', 'mcp/tools.js',
   'cordis.patch.yml', 'skills/memex-memory.md', 'locale/en.json', 'locale/zh.json', 'icon.svg',
-  'README.md', 'INSTALL.md', 'LICENSE', 'CHANGELOG.md', 'scripts/package.mjs', 'scripts/verify-runtime.mjs',
+  'README.md', 'INSTALL.md', 'LICENSE', 'CHANGELOG.md', 'scripts/package.mjs', 'scripts/verify-runtime.mjs', 'scripts/run-tests.mjs',
 ]
 for (const file of required) check(fs.existsSync(path.join(root, file)), `missing ${file}`)
 

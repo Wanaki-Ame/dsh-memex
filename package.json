@@ -41,6 +41,7 @@
   ],
   "scripts": {
     "check": "node scripts/verify-runtime.mjs",
+    "test": "node scripts/run-tests.mjs",
     "pack:local": "node scripts/package.mjs",
     "prepack": "node scripts/verify-runtime.mjs"
   },

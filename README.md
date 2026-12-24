@@ -22,8 +22,8 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **profile + L1 热记忆**：用户画像与核心规则以提示词 section 注入，每次会话自动可见。
 - **L2/L3 分层**：事实/文档按需检索；SOP 以 DSH skill 形式动态出现；工具引用指向已注册的 DSH tool。
 - **14 个记忆工具**：覆盖读取、检索、写入、提纯、项目记忆、清理、指标、导入和导出。
-- **证据与守卫**：L1 `+20/5000` 预算、提纯写入需证据、密钥扫描、乐观版本、审计日志。
-- **子 Agent 安全**：子 Agent 默认可读、可提纯，但不能写长期记忆；父 Agent 审核后提交。
+- **证据与守卫**：L1 单次净增 ≤20、默认 3000/硬上限 5000；提纯写入需非空 quote 证据；密钥扫描、乐观版本、审计日志。
+- **子 Agent 安全**：子 Agent 默认可读、可提纯，但不能写长期记忆；工具限制与内核写路径检查双重拦截。
 - **可迁移**：支持从 GenericAgent（GA）的 memory 文件预览/导入，也支持 JSON 导出备份。
 - **可视化面板**：会话标题栏的“记忆”按钮打开面板，可查看全部记忆与状态，并手动新增、编辑、删除。
 - **记忆整理提醒**：任务完成或超过 N 个 step 时提醒模型 distill + commit，可按项目配置频率，面板可编辑。
@@ -37,8 +37,8 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 | `L1` | 短规则、索引、指针 | 每次会话的 `memex-index` section |
 | `L2` | 环境事实、决策、长文档 | 按需 `memex_read` / `memex_search` |
 | `L3` | 场景 SOP（skill）、工具引用（tool_ref） | 按需加载 skill / 工具 |
-| `L4` | 会话历史 | 由 DSH session log 保存，Memex 不复制、不删除 |
-| `working` | 当前任务约束、进度、摘要 | 当前会话短期状态 |
+| `L4` | 会话历史 | 由 DSH session log 保存；Memex 不复制完整 L4，只保留脱敏截断的 working 摘要 |
+| `working` | 当前任务约束、进度、摘要 | 当前会话短期状态；默认单字段 ≤2000 字符、最多 50 会话、30 天 TTL |
 
 ## 工作方式
 
@@ -149,8 +149,8 @@ MCP 客户端配置示例：
 说明：
 
 - `--data-dir` 省略时使用 `MEMEX_DATA_DIR`，再回退到 `~/.dsh/memex`；
-- MCP 模式下 `profileApproval` 固定为 `arg`，`memex_profile` 写入需要显式 `approved=true`；
-- MCP 进程与 DSH 插件共用本地 JSON 存储，避免同时写入同一份数据目录。
+- MCP 模式下 `memex_profile` 只读，写入被禁用；修改画像请在 DSH 面板或审批流程中完成；
+- MCP 进程与 DSH 插件共用本地 JSON 存储，**不要同时写入**同一份数据目录。
 
 ## 配置
 
@@ -163,12 +163,15 @@ MCP 客户端配置示例：
 | `l1MaxChars` | `3000` | L1 索引预算（硬上限 5000） |
 | `l1MaxGrowth` | `20` | L1 单次净增上限 |
 | `requireEvidence` | `true` | 提纯写入是否要求证据 |
-| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`everySteps`、`minSteps`、`projects` |
+| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`oncePerConversation`、`everySteps`、`minSteps`、`projects` |
 | `injectDirtyHint` | `true` | `memex_distill` 找到未提交候选时注入提醒 |
 | `requireApprovalForProfile` | `true` | 用户画像变更是否审批 |
-| `profileApproval` | `arg` | `arg` 要求 `approved=true`；`host` 走 `tools/pre-execute` 审批 |
+| `profileApproval` | `host` | `host` 走 `tools/pre-execute` 审批；`arg` 仅要求 `approved=true`（非真实审批） |
 | `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |
 | `staleDays` | `90` | cleanup 的过期阈值 |
+| `workingMaxChars` | `2000` | working 的 key_info/summary 单字段上限 |
+| `workingMaxSessions` | `50` | working 最多保留会话数 |
+| `workingTtlDays` | `30` | working 会话过期天数；0 表示不按时间清理 |
 
 ### 记忆整理提醒
 
@@ -190,7 +193,7 @@ reminder:
       minSteps: 8
 ```
 
-- 任务完成（`turn/end` 且 `completed`）且本轮 step 数 ≥ `minSteps`、有工具结果时提醒；
+- 任务完成（`turn/end` 且 `completed`）且本轮 step 数 ≥ `minSteps`、有工具结果时，在下一次模型调用前提醒；
 - 或累计 `everySteps` 个 step 时提醒；
 - 默认 `oncePerConversation: true`：每个会话最多提醒一次；关闭后按 `everySteps` / `onTurnEnd` 重复提醒；
 - 提醒只注入一条 user 消息，提示模型执行 `memex_distill` + `memex_commit`，不会自动写入，也不会额外调用模型；
@@ -235,10 +238,11 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 - 记忆保存在本地：默认 `~/.dsh/memex/store.json`；
 - 不联网，不调用外部记忆服务；
-- 不保存 API key、token、密码、私钥等凭证；
-- 密钥扫描命中时拒绝写入；
-- 所有写入经过版本、证据、预算与审计；
-- 子 Agent 默认不能写长期记忆；
+- 长期记忆 content/title 与 profile 写入前扫描密钥；working 摘要会脱敏并截断；
+- 密钥扫描命中时拒绝长期记忆写入；working 中的已知密钥模式会替换为 `[REDACTED]`；
+- 长期记忆写入经过版本、证据（distill 来源）、预算与审计；working/提醒设置/导出等有各自的上限与审计覆盖；
+- 子 Agent 默认不能写长期记忆（工具限制 + 内核写路径检查）；
+- `private` 记录不进入 prompt/search/skill；project 范围的 L1/SOP 不注入全局 prompt/skill；
 - 可通过 `memex_export` 随时备份。
 
 ## 兼容性与限制
@@ -247,13 +251,13 @@ memex_import path="<GA memory 目录>" dry_run=true
 - 本地 JSON 单文件存储，不是数据库；
 - `memex_search` 是关键词检索，不是语义检索；
 - `memex_distill` 基于显式标记（`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`），不是 LLM 总结；
-- MCP 不提供 `memex_distill`；`memex-mcp` 与 DSH 插件共享本地 JSON 存储，不支持多进程并发写；
-- `profileApproval: host` 需要宿主支持审批；默认 `arg` 模式使用 `approved=true`；
-- 真实父 Agent 的批量提交、复杂 goals/schedule/workflow 场景仍在后续版本完善。
+- MCP 不提供 `memex_distill`；`memex-mcp` 与 DSH 插件共享本地 JSON 存储，**不支持多进程并发写**，不要同时运行；
+- `profileApproval` 默认 `host`，需要宿主支持审批；`arg` 模式只是要求 `approved=true`，不是真实审批；
+- 真实父 Agent 的批量提交、MCP 与 DSH 同时写、session fork/replay 尚未端到端验证。
 
 ## 版本
 
-当前版本 **0.1.0**：
+当前发布版本 **0.1.0**；`0.1.1` 止血改进在 `0.1.1` 分支（尚未发布）：
 
 - 首个公开版本，包含 Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；

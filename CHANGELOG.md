@@ -1,5 +1,17 @@
 # 变更记录
 
+## 0.1.1 — 2026-12-24（未发布）
+
+- 提示词 section 关闭 DSH 插值，避免记忆内容中的 `{{...}}` 被当作模板。
+- 子 Agent 写保护加固：限制全部写工具，内核所有写路径统一拒绝子 Agent。
+- 证据/来源/审批信任模型：`memex_patch` 不再允许模型声明 `user`/`import` 来源；evidence 校验非空 quote；面板编辑保留 source/evidence 并记录 `editedBy`；`profileApproval` 默认 `host`；MCP 画像只读。
+- working 隐私：摘要默认 ≤2000 字符并脱敏，排除子 Agent，TTL/数量裁剪，`memex_working` 限长/脱敏，cleanup 报告 stale working。
+- L1 守卫：禁止改 layer/kind/scope；未知 id 不再静默新建；`new_text` 无 `old_text` 走整段覆盖检查；L1 预算按 prompt 投影计算。
+- 存储可靠性：临时文件 + fsync + rename 原子写、上一版 `.bak`、损坏隔离与备份恢复、load 不写盘、POSIX 0600。
+- 导入/导出：导出仅允许 `dataDir/exports`（外部路径需 `allow_external=true`）并审计；导入拒绝空路径、去重、报告截断并审计。
+- 可见性：`private` 记录不进入 prompt/search/read/skill；project 范围 L1/SOP 不注入全局 prompt/skill。
+- 文档/测试：更新 README/INSTALL/locale；`effect-fixture` 强制显式 dataDir；新增 `npm test` 隔离测试入口。
+
 ## 0.1.0 — 2026-12-22
 
 - 首个 Memex 版本，适配 DSH `0.3.0-rc.2`，包含 Host、Web Client 与 MCP。
