@@ -1,5 +1,9 @@
 # 变更记录
 
+## 0.2.2 — 2026-12-24（schema 热修复）
+
+- 修复 DSH 工具输出 schema 校验：`memex_read` 的 `provenance` 对象、`memex_search` 的 `fields`/`byField` 对象补显式 `additionalProperties: true`；`outputSchema` helper 支持嵌套 schema 定义。解决 `unsupported JSON schema: schema.properties.provenance.additionalProperties must be explicitly true or false`。
+
 ## 0.2.1 — 2026-12-24（来源展示 + 后台 Dreaming）
 
 按《Memex 0.3.0 后台 Dreaming 与来源展示》方案实现，版本按用户要求记为 0.2.1：
