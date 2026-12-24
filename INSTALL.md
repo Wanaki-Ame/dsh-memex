@@ -95,7 +95,7 @@ reminder:
   everySteps: 15
   minSteps: 10
   projects:
-    - workspacePath: "E:\\Codex\\GA"
+    - workspacePath: "D:\\Workspace\\example-project"
       enabled: true
       onTurnEnd: true
       oncePerConversation: true
@@ -109,6 +109,7 @@ reminder:
 - 提醒只注入一条 user 消息，提示模型执行 `memex_distill` + `memex_commit`，不会自动写入，也不会额外调用模型；
 - 模型调用过 `memex_distill` / `memex_commit` / `memex_patch` / `memex_import` 后计数重置；
 - `projects` 按 workspace 路径覆盖全局设置；`enabled: false` 可单独关闭某个项目；
+- 示例中的 `D:\Workspace\example-project` 只是占位路径，请替换为你的实际 workspace 路径；
 - 面板“提醒”页可可视化编辑并保存；保存后写入本地 store，覆盖插件配置默认值，可“恢复插件默认”。
 
 ## 5. 数据与备份

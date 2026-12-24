@@ -559,7 +559,7 @@ window.__ModuleLoader__.load({
             : projects.map((project, index) => h('div', { className: 'memex-project-row', key: index },
                 h('div', { className: 'memex-field memex-project-path' },
                   h('label', null, 'Workspace 路径'),
-                  h('input', { className: 'memex-input', value: project.workspacePath ?? '', placeholder: 'E:\\Codex\\GA', onChange: event => updateProject(index, { workspacePath: event.target.value }) }),
+                  h('input', { className: 'memex-input', value: project.workspacePath ?? '', placeholder: 'D:\\Workspace\\example-project', onChange: event => updateProject(index, { workspacePath: event.target.value }) }),
                 ),
                 h('div', { className: 'memex-field' },
                   h('label', null, '启用'),
