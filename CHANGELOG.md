@@ -1,5 +1,13 @@
 # 变更记录
 
+## 0.2.4 — 2026-12-24（0.2.3 测试修复：来源命中显示 / 召回日志 / 触发词质量 / Dreaming 计划）
+
+- **来源命中显示**：`scoreRecord().byField` 的 `triggers`/`tags` 改为记录实际匹配到的字段值（去重），不再把命中的查询词（例如 `C:\Users\...\.dsh\...` 长路径）当成“触发词”展示；`formatMatchWhy` 现在显示 `触发词DSH+schema·标题schema`，且不泄漏路径查询词。
+- **召回日志**：`recordRecall()` 改用单行截断（`oneLine`）而非 `clip`，不再把 `\n[truncated]` 写进 `matched`/`byField`，每条 ≤32 字符、保持单行；`id` 也改单行截断。
+- **触发词建议/补词质量**：新增共享 `triggerCandidates`（`suggestTriggers` 与 Dreaming `extractIdfTriggers` 共用）：中文按虚词/功能字切 2–9 字短语块，排除跨词 bigram（并在/持嵌/并通/布负等）与通用英文/错误词/类型词；IDF 并列优先更长/ASCII 技术词；`PROTECTED_RE` 支持字母开头的字母数字 TLD，`rollback.ps1` 不再被截成 `rollback.ps`。
+- **Dreaming 计划**：合并重复项（含将归档的重复记录）不再同时出现在 enrich/conflict/stale 建议或二次自动操作里；避免同一计划对同一记录生成冲突操作。
+- **测试**：`test/recall.mjs`（中文短语/代理/IP/文件名触发词）、`test/provenance.mjs`（路径匹配时 byField 实际触发词）、`test/dreaming.mjs`（召回日志单行截断、旧重复不产生 stale/conflict/enrich 计划、子 Agent `memex_dream` 写保护）；仍为 26 个隔离测试文件，全部通过。
+
 ## 0.2.3 — 2026-12-24（记忆形成流程优化）
 
 - `memex_distill`：候选用途更明确——新增 `triggers` 建议（从内容提取高区分度技术词，纯通用算法）、更短标题；输出包含完整 `evidence` 和可直接传给 `memex_commit` 的 candidates JSON，解决“distill 看得到但 commit 不知道怎么传 evidence”的问题；无候选时明确提示先写 `事实:` 标记。

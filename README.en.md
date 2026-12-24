@@ -4,7 +4,7 @@
 
 > A long-term memory and self-evolution plugin for DeepSeek Harness
 
-**Current version: v0.2.3** · Compatible with DSH `^0.3.0-rc.2` · MIT License
+**Current version: v0.2.4** · Compatible with DSH `^0.3.0-rc.2` · MIT License
 
 Memex keeps DSH agents from starting from zero. It distills genuinely reusable experience from a task, persists it as long-term memory when verifiable evidence supports it, and brings it back in later sessions. It is not a chat transcript: it is a layered memory system with budgets and auditing.
 
@@ -339,7 +339,7 @@ It is suitable for backup, audit, or migration to another machine. It does not e
 
 ## Version
 
-Current version **0.2.3** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, and 0.2.3 memory-formation improvements):
+Current version **0.2.4** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, 0.2.3 memory-formation improvements, and 0.2.4 fixes for recall match display, recall-log clipping, trigger quality, and Dreaming planning):
 
 - Host, Web Client, and MCP components;
 - profile/L1 prompt sections and an L3 SOP skill provider;

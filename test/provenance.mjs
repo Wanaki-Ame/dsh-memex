@@ -67,6 +67,20 @@ assert.equal(selected[0].match.score, 6)
 assert.deepEqual(selected[0].match.byField.triggers, ['触发一'])
 assert.equal(selected[0].matched[0], '触发一')
 
+// A path term containing ".dsh" matches a DSH trigger; why/byField must report
+// the actual trigger value (once), not echo the path back as a trigger term.
+const pathRecord = {
+  ...base, id: 'l2:fact:path', title: 'DSH 工具输出 schema 测试',
+  content: 'DSH 工具输出 schema 中嵌套 object 必须显式声明 additionalProperties', triggers: ['DSH', 'schema'], tags: ['Agent'],
+}
+const pathScored = scoreRecord(pathRecord, ['c:\\users\\ame\\.dsh\\memex\\store.json', 'dsh', 'schema', 'agent'])
+assert.deepEqual(pathScored.byField.triggers, ['DSH', 'schema'])
+assert.deepEqual(pathScored.byField.tags, ['Agent'])
+assert.ok(pathScored.byField.triggers.every(value => value.length < 20 && !value.includes('\\')))
+const pathWhy = formatMatchWhy({ score: pathScored.score, byField: pathScored.byField }, { maxChars: 60 })
+assert.ok(pathWhy.includes('触发词DSH+schema'))
+assert.ok(!pathWhy.includes('users'))
+
 const longItems = [1, 2, 3].map(index => ({
   ...base,
   id: `l2:fact:item-${index}`,
