@@ -43,11 +43,12 @@ export function createMcpTools(kernel, { connectionId = `mcp-${process.pid}-${Da
     },
     {
       name: 'memex_index',
-      description: '返回当前 Memex L1 索引（有界）。用于查看当前生效的记忆规则/指针。',
+      description: '返回当前 Memex L1 索引或 L2 目录（有界）。layer="L2" 返回标题/触发词/摘要线索目录，不含正文。',
       inputSchema: objectSchema({
+        layer: { type: 'string', enum: ['L1', 'L2'], description: 'L1（默认）或 L2 目录。' },
         max_chars: { type: 'integer', description: '可选最大字符数；受配置的 L1 预算限制。' },
       }),
-      execute: async args => textResult(kernel.index(args.max_chars)),
+      execute: async args => textResult(kernel.index(args)),
     },
     {
       name: 'memex_read',

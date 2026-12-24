@@ -2,7 +2,7 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.1.5** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.2.0** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
 Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，在可校验证据支持时沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
@@ -179,6 +179,19 @@ MCP 客户端配置示例：
 | `stateRecordLimit` | `200` | `/state` 单页最大记录数 |
 | `stateWorkingLimit` | `20` | `/state` 单页最大 working 会话数 |
 | `stateAuditLimit` | `50` | `/state` 单页最大审计条数 |
+| `l2CatalogEnabled` | `true` | 是否在 prompt 注入 L2 目录（标题/触发词/id，不含正文） |
+| `l2CatalogMaxItems` | `12` | L2 目录最多条目数 |
+| `l2CatalogMaxChars` | `400` | L2 目录总字符预算 |
+| `l2CatalogSectionOrder` | `0` | L2 目录 section 的 order；0 自动为 indexOrder+1 |
+| `l2CatalogIncludeId` | `true` | L2 目录是否带记录 id |
+| `recallEnabled` | `true` | 是否在 pre-step 自动召回可能相关的 L2 |
+| `recallMaxItems` | `3` | 单次召回最多条数 |
+| `recallMaxChars` | `600` | 单次召回块字符上限 |
+| `recallSnippetChars` | `120` | 每条召回摘要字符上限 |
+| `recallMinScore` | `3` | 召回评分阈值 |
+| `recallContextChars` | `2000` | 自动召回使用的最近上下文最大字符数 |
+| `recallMaxPerTurn` | `2` | 每个用户问题最多自动召回注入次数 |
+| `recallSkipChild` | `false` | 是否跳过子 Agent 自动召回 |
 
 ### 记忆整理提醒
 
@@ -209,6 +222,14 @@ reminder:
 - `projects` 按 workspace 路径覆盖全局设置；`enabled: false` 可单独关闭某个项目；
 - 示例中的 `D:\Workspace\example-project` 只是占位路径，请替换为你的实际 workspace 路径；
 - 面板“提醒”页可可视化编辑并保存；保存后写入本地 store，覆盖插件配置默认值，可“恢复插件默认”。
+
+### L2 目录与自动召回
+
+- **L2 目录**是独立 prompt section `memex-l2-catalog`：列出 global、active、非 private、非 unverified 的 L2 标题/触发词/id（不含正文），默认 ≤12 条、≤400 字符；空目录返回空字符串不占 token；L1 预算与 `l1Chars()` 不受影响。
+- **自动召回**在每轮 `agent/pre-step` 本地匹配最近上下文（当前用户消息、最近会话事件、working.keyInfo）与当前项目/global 的 L2；每次最多 3 条、≤600 字符，每轮最多注入 2 次；命中块带 `MEMEX_DATA_NOTICE`，只给标题+id+脱敏摘要，完整内容仍需 `memex_read(id)`。
+- 只召回 active、非 private、非 unverified 且 scope 为 `global` 或当前 `project:<id>` 的 L2；不跨 workspace，不写 L1/记录（仅增加 `recalls` 指标）。
+- `memex_index({layer:"L2"})` 可随时浏览目录；`memex_search` 使用中文 bigram/英文/IP/端口术语与 triggers 权重；`memex_cleanup` 会提示无 triggers/tags 的 L2。
+- 两者可独立关闭：`l2CatalogEnabled:false`、`recallEnabled:false`；`recallSkipChild:true` 可跳过子 Agent 自动召回。
 
 ## GA 记忆导入与 JSON 导出
 
@@ -268,7 +289,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 ## 版本
 
-当前版本 **0.1.5**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复与 0.1.5 按问题计数提醒）：
+当前版本 **0.2.0**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒与 0.1.6/0.2.0 L2 目录和自动召回）：
 
 - Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；
@@ -279,6 +300,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 - 全字段密钥扫描、审计脱敏与覆盖、提醒计数修复、SOP 删除立即失效；
 - GA 记忆导入与 JSON 导出、会话标题栏记忆面板；
 - `memex-mcp` stdio MCP 适配（含 schema 校验与配置透传）。
+- L2 目录 section、`memex_index({layer:"L2"})`、中文/术语检索增强与 pre-step 本地自动召回（目录/召回仅注入标题+摘要+数据声明）。
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 

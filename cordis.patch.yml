@@ -32,3 +32,16 @@
         lockTimeoutMs: 3000
         lockStaleMs: 600000
         allowExternalExport: false
+        l2CatalogEnabled: true
+        l2CatalogMaxItems: 12
+        l2CatalogMaxChars: 400
+        l2CatalogSectionOrder: 0
+        l2CatalogIncludeId: true
+        recallEnabled: true
+        recallMaxItems: 3
+        recallMaxChars: 600
+        recallSnippetChars: 120
+        recallMinScore: 3
+        recallContextChars: 2000
+        recallMaxPerTurn: 2
+        recallSkipChild: false

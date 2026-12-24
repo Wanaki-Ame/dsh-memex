@@ -1,5 +1,18 @@
 # 变更记录
 
+## 0.2.0 — 2026-12-24（L2 目录 + 自动召回）
+
+包含 0.1.6 Phase 1 与 0.2.0 Phase 2：
+
+- **L2 目录**：`lib/store.js` 新增 `renderL2Catalog()`；`lib/prompt.js` 新增常驻 section `memex-l2-catalog`（标题/触发词/id，不含正文，上限 400 字符，`interpolate:false`）；空目录不占 token；只收 global、active、非 private、非 unverified。
+- **`memex_index` 支持 `layer:"L2"`**：返回 `catalog` 目录项（id/title/triggers/updatedAt）、`total`、`shown`、`truncated` 与渲染文本；L1 行为不变；MCP 同步。
+- **检索增强**：新增 `lib/recall.js` 纯函数：`extractTerms`（CJK 整串+bigram、ASCII 词、URL/IP/端口/路径保留、停用词）、`scoreRecord`（triggers=6/title=5/tags=3/content=1，content 每词最多 2 次，短 ASCII 词边界）；`store.search` 复用，支持中文多词/端口/IP 查询。
+- **pre-step 自动召回**：`autoRecall()` 从最近上下文（用户消息 + 最近 12 条会话事件 + working.keyInfo，排除 memex 自身注入）本地匹配当前项目/全局 L2；每轮最多 2 次、每次最多 3 条、≤600 字符，含 `MEMEX_DATA_NOTICE`，只注入标题+id+脱敏摘要；同轮去重；不写 L1/不写记录。
+- **pre-step 收集式重构**：召回、dirty hint、提醒改为收集后一次返回，可共存；child 可只读召回（`recallSkipChild` 可关），仍不接收 dirty hint/提醒；不创建 child working。
+- **配置**：`l2CatalogEnabled/MaxItems/MaxChars/SectionOrder/IncludeId`、`recallEnabled/MaxItems/MaxChars/SnippetChars/MinScore/ContextChars/MaxPerTurn/SkipChild`；`recall` 指标；`memex_cleanup` 报告无 triggers/tags 的 L2。
+- **skill**：新增“检索（先看再写）”纪律：先 `memex_search`/`memex_index({layer:"L2"})`，再 read 全文；召回只是线索。
+- **测试**：新增 `test/recall.mjs`、`test/catalog.mjs`、`test/prestep.mjs`，共 24 个隔离测试；验证目录过滤/不插值/预算、评分权重/边界、召回去重/次数/脱敏/上下文、pre-step 组合与 child 行为。
+
 ## 0.1.5 — 2026-12-24
 
 - **提醒语义修正**：`oncePerConversation` 改为按用户问题（turn）计数的 `remindersPerTurn`，每次用户发送新问题重置 step 计数与提醒次数；默认每个问题最多提醒 1 次，可选 2/3/5 或 `0` 不限。

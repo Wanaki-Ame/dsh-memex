@@ -7,6 +7,7 @@ import { MemexKernel } from './lib/kernel.js'
 import { createTools } from './lib/tools.js'
 import { registerWebApi } from './lib/web-api.js'
 import { buildPromptSections } from './lib/prompt.js'
+import { autoRecall } from './lib/recall.js'
 import {
   buildReminderText,
   resolveEffectiveReminder,
@@ -67,6 +68,19 @@ export const Config = z.object({
   lockTimeoutMs: z.number().default(3000).description('等待存储文件锁的超时毫秒数。'),
   lockStaleMs: z.number().default(600000).description('持有者进程仍存活时锁的最长保留毫秒数。'),
   allowExternalExport: z.boolean().default(false).description('是否允许导出到 dataDir/exports 之外；默认关闭。'),
+  l2CatalogEnabled: z.boolean().default(true).description('是否在 prompt 中常驻 L2 目录（标题/触发词/摘要线索，不含正文）。'),
+  l2CatalogMaxItems: z.number().default(12).description('L2 目录最多条目数。'),
+  l2CatalogMaxChars: z.number().default(400).description('L2 目录总字符预算。'),
+  l2CatalogSectionOrder: z.number().default(0).description('L2 目录 section 的 order；0 表示 indexOrder+1。'),
+  l2CatalogIncludeId: z.boolean().default(true).description('L2 目录条目是否带记录 id。'),
+  recallEnabled: z.boolean().default(true).description('是否在 pre-step 自动召回可能相关的 L2 记忆（仅标题/摘要/id，不写记忆）。'),
+  recallMaxItems: z.number().default(3).description('单次自动召回最多条数。'),
+  recallMaxChars: z.number().default(600).description('单次自动召回块总字符上限。'),
+  recallSnippetChars: z.number().default(120).description('自动召回每条摘要字符上限。'),
+  recallMinScore: z.number().default(3).description('自动召回命中分数阈值。'),
+  recallContextChars: z.number().default(2000).description('自动召回使用的最近上下文最大字符数。'),
+  recallMaxPerTurn: z.number().default(2).description('每个用户问题最多自动召回注入次数。'),
+  recallSkipChild: z.boolean().default(false).description('是否跳过子 Agent 的自动召回。'),
   profileSectionOrder: z.number().default(0).description('用户画像 section 的 order；0 表示自动。'),
   indexSectionOrder: z.number().default(0).description('L1 section 的 order；0 表示自动。'),
 })
@@ -97,6 +111,7 @@ export function apply(ctx, raw) {
   const summaryTimers = new Map()
   const pendingSummaries = new Map()
   const pendingReminderMarks = new Map()
+  const recallState = new Map()
   function flushSummary(sessionId) {
     const timer = summaryTimers.get(sessionId)
     if (timer) {
@@ -189,8 +204,19 @@ export function apply(ctx, raw) {
   })()
   const profileOrder = config.profileSectionOrder || baseOrder + 1
   const indexOrder = config.indexSectionOrder || baseOrder + 2
+  const l2CatalogOrder = config.l2CatalogSectionOrder || indexOrder + 1
 
-  for (const section of buildPromptSections(store, { profileOrder, indexOrder })) {
+  for (const section of buildPromptSections(store, {
+    profileOrder,
+    indexOrder,
+    l2CatalogOrder,
+    l2Catalog: {
+      enabled: config.l2CatalogEnabled,
+      maxItems: config.l2CatalogMaxItems,
+      maxChars: config.l2CatalogMaxChars,
+      includeId: config.l2CatalogIncludeId,
+    },
+  })) {
     ctx.effect(() => ctx.systemPrompt.section(section))
   }
 
@@ -227,41 +253,67 @@ export function apply(ctx, raw) {
     if (!decision || decision.kind !== 'enter' || payload?.signal?.aborted) return decision
     const sessionId = payload?.agent?.session?.id
     if (!sessionId) return decision
-    if (isChildAgent(payload?.agent)) return decision
-    const state = store.getWorking(sessionId)
-    if (config.injectDirtyHint && state.dirty && !state.hintShown) {
-      store.markHintShown(sessionId)
-      const message = createUserMessage({
-        content: [{ type: 'text', text: '[Memex] 本会话有尚未提交的记忆候选。如果任务产生了可复用、已验证的知识，请使用 memex_patch 或 memex_commit；否则忽略本提示。' }],
-        source: { kind: 'memex', form: 'notice', summary: '未提交记忆' },
+    const child = isChildAgent(payload?.agent)
+    const state = child
+      ? (store.peekWorking?.(sessionId) ?? { reminder: {} })
+      : store.getWorking(sessionId)
+    const extra = []
+    if (config.recallEnabled && !(child && config.recallSkipChild)) {
+      const project = resolveProjectIdentity(ctx, payload?.agent?.session)
+      const recalled = autoRecall({
+        store,
+        config,
+        session: payload?.agent?.session,
+        working: state,
+        decision,
+        projectId: project.projectId,
+        state: recallState.get(sessionId),
+        skip: child && config.recallSkipChild,
       })
-      return { ...decision, messages: [...(decision.messages ?? []), message] }
+      if (recalled.state) recallState.set(sessionId, recalled.state)
+      if (recalled.notice) {
+        extra.push(createUserMessage({
+          content: [{ type: 'text', text: recalled.notice.text }],
+          source: { kind: 'memex', form: 'notice', summary: '相关记忆' },
+        }))
+      }
     }
-    const effective = reminderFor(payload.agent.session)
-    const reminder = state.reminder ?? {}
-    if ((!effective.enabled || !effective.onTurnEnd) && reminder.pendingTurnEnd) {
-      store.updateReminder(sessionId, { pendingTurnEnd: false })
+    if (!child) {
+      if (config.injectDirtyHint && state.dirty && !state.hintShown) {
+        store.markHintShown(sessionId)
+        extra.push(createUserMessage({
+          content: [{ type: 'text', text: '[Memex] 本会话有尚未提交的记忆候选。如果任务产生了可复用、已验证的知识，请使用 memex_patch 或 memex_commit；否则忽略本提示。' }],
+          source: { kind: 'memex', form: 'notice', summary: '未提交记忆' },
+        }))
+      }
+      const effective = reminderFor(payload.agent.session)
+      const reminder = state.reminder ?? {}
+      if ((!effective.enabled || !effective.onTurnEnd) && reminder.pendingTurnEnd) {
+        store.updateReminder(sessionId, { pendingTurnEnd: false })
+      }
+      const dueTurnEnd = effective.enabled && effective.onTurnEnd && reminder.pendingTurnEnd === true
+      const dueSteps = shouldRemindBySteps(reminder, effective)
+      if (dueTurnEnd || dueSteps) {
+        const reason = dueTurnEnd ? 'turn-end' : 'steps'
+        const text = buildReminderText({
+          reason,
+          steps: reminder.stepsSinceReminder ?? 0,
+          turnSteps: reason === 'turn-end'
+            ? (reminder.pendingTurnEndSteps ?? reminder.turnSteps ?? 0)
+            : (reminder.turnSteps ?? 0),
+        })
+        pendingReminderMarks.set(sessionId, {
+          turn: reminder.currentTurn ?? 0,
+          countThisTurn: reason !== 'turn-end',
+        })
+        extra.push(createUserMessage({
+          content: [{ type: 'text', text }],
+          source: { kind: 'memex', form: 'notice', summary: '记忆整理提醒' },
+        }))
+      }
     }
-    const dueTurnEnd = effective.enabled && effective.onTurnEnd && reminder.pendingTurnEnd === true
-    const dueSteps = shouldRemindBySteps(reminder, effective)
-    if (!dueTurnEnd && !dueSteps) return decision
-    const reason = dueTurnEnd ? 'turn-end' : 'steps'
-    const text = buildReminderText({
-      reason,
-      steps: reminder.stepsSinceReminder ?? 0,
-      turnSteps: reason === 'turn-end'
-        ? (reminder.pendingTurnEndSteps ?? reminder.turnSteps ?? 0)
-        : (reminder.turnSteps ?? 0),
-    })
-    pendingReminderMarks.set(sessionId, {
-      turn: reminder.currentTurn ?? 0,
-      countThisTurn: reason !== 'turn-end',
-    })
-    const message = createUserMessage({
-      content: [{ type: 'text', text }],
-      source: { kind: 'memex', form: 'notice', summary: '记忆整理提醒' },
-    })
-    return { ...decision, messages: [...(decision.messages ?? []), message] }
+    if (extra.length === 0) return decision
+    return { ...decision, messages: [...(decision.messages ?? []), ...extra] }
   }, { prepend: true })
 
   ctx.on('tools/pre-execute', async (exec, next) => {
@@ -283,6 +335,7 @@ export function apply(ctx, raw) {
       if (text) scheduleSummary(sessionId, text)
       return
     }
+    if (event.type === 'turn/start') recallState.delete(sessionId)
     if (isChildAgent({ session })) return
     if (event.type === 'turn/start') {
       store.updateReminder(sessionId, {
@@ -337,6 +390,7 @@ export function apply(ctx, raw) {
     }
     summaryTimers.clear()
     pendingReminderMarks.clear()
+    recallState.clear()
     clearInterval(pruneTimer)
     for (const sessionId of [...pendingSummaries.keys()]) flushSummary(sessionId)
     store.flushMetrics?.()
