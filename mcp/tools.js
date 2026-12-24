@@ -184,6 +184,7 @@ export function createMcpTools(kernel) {
       description: '把当前 Memex 记录和用户画像导出为 JSON 文件。默认写到数据目录的 exports 子目录，文件名带时间戳。',
       inputSchema: objectSchema({
         path: { type: 'string', description: '可选输出路径；默认 <dataDir>/exports/memex-export-<timestamp>.json。' },
+        allow_external: { type: 'boolean', description: '是否允许导出到 dataDir/exports 之外；默认 false。' },
       }),
       execute: async args => textResult(kernel.exportStore(args)),
     },
