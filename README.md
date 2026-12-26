@@ -4,7 +4,7 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.2.4** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.2.5** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
 Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，在可校验证据支持时沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
@@ -254,7 +254,7 @@ reminder:
 ### L2 目录与自动召回
 
 - **L2 目录**是独立 prompt section `memex-l2-catalog`：列出 global、active、非 private、非 unverified 的 L2 标题/触发词/id（不含正文），默认 ≤12 条、≤400 字符；每条最多显示前 3 个触发词（按写入顺序，最关键的放前面）；空目录返回空字符串不占 token；L1 预算与 `l1Chars()` 不受影响。
-- **自动召回**在每轮 `agent/pre-step` 本地匹配最近上下文（当前用户消息、最近会话事件、working.keyInfo）与当前项目/global 的 L2；**最新用户消息与 working.keyInfo 的术语优先**（再补充最近上下文），避免长上下文把当前问题挤出词表；每次最多 3 条、默认 ≤800 字符（含来源/命中段），每轮最多注入 2 次；命中块带 `MEMEX_DATA_NOTICE`、来源与命中字段/分数，只给标题+id+脱敏摘要，完整内容仍需 `memex_read(id)`。
+- **自动召回**在每轮 `agent/pre-step` 本地匹配当前项目/global 的 L2；**只有当前用户消息或 `working.keyInfo` 命中候选且达到 `recallMinScore` 才会召回**，旧会话事件/工具结果只用于已命中候选的排序与命中解释，不能单独触发；`latestUserTexts` 默认只取当前 1 条用户消息（`working.keyInfo` 可显式保留跨步主题）；每次最多 3 条、默认 ≤800 字符（含来源/命中段），每轮最多注入 2 次；命中块带 `MEMEX_DATA_NOTICE`、来源与命中字段/分数，只给标题+id+脱敏摘要，完整内容仍需 `memex_read(id)`。
 - 只召回 active、非 private、非 unverified 且 scope 为 `global` 或当前 `project:<id>` 的 L2；不跨 workspace，不写 L1/记录（仅增加 `recalls` 指标）。
 - `memex_index({layer:"L2"})` 可随时浏览目录，返回带数据声明的文本与 `catalog/total/shown/truncated`；空目录显示 0 条提示而不是空输出。`memex_search` 使用中文 bigram/英文/IP/端口术语与 triggers 权重（`问题` 这类停用词或单字查询会回退到子串匹配）；日期/版本/计数等纯数字不再占用召回术语名额（IP/URL 端口及 `端口 8080`/`port: 443` 仍保留）；`memex_cleanup` 会提示无 triggers/tags 的 L2。
 - `memex_metrics` 输出包含 `自动召回=recalls`。
@@ -339,7 +339,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 ## 版本
 
-当前版本 **0.2.4**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回、0.2.1 来源展示与 Dreaming 整理、0.2.2 schema 热修复、0.2.3 记忆形成流程优化，以及 0.2.4 来源命中显示/召回日志/触发词质量/Dreaming 计划修复）：
+当前版本 **0.2.5**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回、0.2.1 来源展示与 Dreaming 整理、0.2.2 schema 热修复、0.2.3 记忆形成流程优化、0.2.4 来源命中显示/召回日志/触发词质量/Dreaming 计划修复，以及 0.2.5 自动召回按需门禁）：
 
 - Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；

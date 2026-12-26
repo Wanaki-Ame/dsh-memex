@@ -1,5 +1,15 @@
 # 变更记录
 
+## 0.2.5 — 2026-12-26（自动召回改回真正按需）
+
+- **问题**：0.2.4 的自动召回把最近 12 条会话事件/工具结果（最多 2000 字符）也都计入打分；只凭旧上下文里的 `object`/`json`/`tool` 等词就能达到 `recallMinScore`，导致当前用户问题与记忆无关时也注入 L2 来源块。`latestUserTexts` 默认取最近 2 条用户消息，也会把上一轮话题带进当前轮。
+- **修复**：
+  - 召回触发门禁：只有 **当前用户消息 + `working.keyInfo`** 中的词至少命中一条候选且达到 `recallMinScore`，才允许召回；
+  - 最近会话事件/工具结果只用于已命中候选的排序与命中解释，**不能单独触发**；
+  - `latestUserTexts` 默认只取当前 1 条用户消息（需要多轮时可显式传 `limit:2`）；`extractRecallTerms` 与 `autoRecall` 同步；
+  - 既有 `recallLog`/来源展示/`working.keyInfo` 显式保留主题的行为不变。
+- **测试**：`test/recall.mjs` 新增“旧用户消息/旧上下文含主题但当前问题无关 → 不召回”、“`working.keyInfo` 显式保留主题 → 可召回”用例；26 个隔离测试全部通过。
+
 ## 0.2.4 — 2026-12-24（0.2.3 测试修复：来源命中显示 / 召回日志 / 触发词质量 / Dreaming 计划）
 
 - **来源命中显示**：`scoreRecord().byField` 的 `triggers`/`tags` 改为记录实际匹配到的字段值（去重），不再把命中的查询词（例如 `C:\Users\...\.dsh\...` 长路径）当成“触发词”展示；`formatMatchWhy` 现在显示 `触发词DSH+schema·标题schema`，且不泄漏路径查询词。

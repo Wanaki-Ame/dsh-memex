@@ -195,4 +195,29 @@ assert.deepEqual(latestUserTexts({
   session: { snapshotEvents: () => [{ type: 'user/message', data: { message: { role: 'user', source: { kind: 'memex' }, content: [{ type: 'text', text: 'injected notice' }] } } }] },
 }), ['real question'])
 
+// On-demand gate: an unrelated current request must not be recalled just
+// because older user/assistant context still mentions the memory topic.
+const staleMessages = [latestUser('上次我们讨论回滚部署'), latestUser('今天天气怎么样')]
+const staleEvents = [
+  { type: 'user/message', data: { message: latestUser('上次我们讨论回滚部署') } },
+  longZh,
+  userEvent,
+  { type: 'user/message', data: { message: latestUser('今天天气怎么样') } },
+]
+const staleSession = { snapshotEvents: () => staleEvents }
+assert.deepEqual(latestUserTexts({ messages: staleMessages, session: staleSession }), ['今天天气怎么样'])
+assert.deepEqual(latestUserTexts({ messages: staleMessages, session: staleSession, limit: 2 }), ['今天天气怎么样', '上次我们讨论回滚部署'])
+const unrelated = autoRecall({
+  store: rollbackStore, config: rollbackConfig, session: staleSession,
+  working: { reminder: { currentTurn: 3 } },
+  decision: { messages: staleMessages },
+})
+assert.equal(unrelated.notice, null, 'stale previous user/context must not trigger a recall')
+const keyInfoRecall = autoRecall({
+  store: rollbackStore, config: rollbackConfig, session: staleSession,
+  working: { keyInfo: '当前任务需要回滚部署', reminder: { currentTurn: 3 } },
+  decision: { messages: [latestUser('请继续')] },
+})
+assert.ok(keyInfoRecall.notice && keyInfoRecall.notice.text.includes('回滚流程'), 'working.keyInfo may explicitly keep a topic in demand')
+
 console.log('memex recall tests passed')

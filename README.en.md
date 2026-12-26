@@ -4,7 +4,7 @@
 
 > A long-term memory and self-evolution plugin for DeepSeek Harness
 
-**Current version: v0.2.4** · Compatible with DSH `^0.3.0-rc.2` · MIT License
+**Current version: v0.2.5** · Compatible with DSH `^0.3.0-rc.2` · MIT License
 
 Memex keeps DSH agents from starting from zero. It distills genuinely reusable experience from a task, persists it as long-term memory when verifiable evidence supports it, and brings it back in later sessions. It is not a chat transcript: it is a layered memory system with budgets and auditing.
 
@@ -254,7 +254,7 @@ reminder:
 ### L2 catalog and automatic recall
 
 - **L2 catalog** is a separate prompt section, `memex-l2-catalog`: it lists global, active, non-private, non-unverified L2 titles/triggers/id (never content), default ≤12 entries and ≤400 characters; each entry shows at most the first 3 triggers (write order, most important first); an empty catalog returns an empty string and consumes no tokens; L1 budgets and `l1Chars()` are unaffected.
-- **Automatic recall** matches the recent context (current user message, recent session events, `working.keyInfo`) against global/current-project L2 on every `agent/pre-step` locally. **Terms from the latest user message and `working.keyInfo` are prioritized** (first 16), then the remaining context up to 24 terms, so long context cannot push the current question out of the term list. At most 3 items and ≤800 characters per injection (including source/match segments), at most 2 injections per turn; the block starts with `MEMEX_DATA_NOTICE`, shows source and matched fields/score, and contains only title, id, and a redacted snippet; full content still requires `memex_read(id)`.
+- **Automatic recall** matches global/current-project L2 on every `agent/pre-step` locally. **A candidate is recalled only when the current user message or `working.keyInfo` matches it at `recallMinScore`**; older session events/tool results only rank an already-matched candidate and never trigger a recall by themselves. `latestUserTexts` takes only the current user message by default (`working.keyInfo` can explicitly keep a cross-step topic). At most 3 items and ≤800 characters per injection (including source/match segments), at most 2 injections per turn; the block starts with `MEMEX_DATA_NOTICE`, shows source and matched fields/score, and contains only title, id, and a redacted snippet; full content still requires `memex_read(id)`.
 - Only active, non-private, non-unverified L2 records with scope `global` or the current `project:<id>` are recalled; no cross-workspace access; no L1 or record writes (only the `recalls` metric is incremented).
 - `memex_index({layer:"L2"})` can browse the catalog at any time and returns text with the data notice plus `catalog/total/shown/truncated`; an empty catalog shows a 0-entry message rather than an empty output. `memex_search` uses CJK bigrams, English words, IP/port terms, and trigger weighting; stopwords such as `问题` or single-character queries fall back to substring matching; pure numbers such as dates, versions, and counts no longer consume recall term slots (IP/URL ports and hints such as `端口 8080`/`port: 443` are still kept); `memex_cleanup` reports L2 records without triggers/tags.
 - `memex_metrics` includes `自动召回=recalls` (auto-recall count).
@@ -339,7 +339,7 @@ It is suitable for backup, audit, or migration to another machine. It does not e
 
 ## Version
 
-Current version **0.2.4** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, 0.2.3 memory-formation improvements, and 0.2.4 fixes for recall match display, recall-log clipping, trigger quality, and Dreaming planning):
+Current version **0.2.5** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, 0.2.3 memory-formation improvements, 0.2.4 fixes for recall match display, recall-log clipping, trigger quality, and Dreaming planning, and the 0.2.5 on-demand recall gate):
 
 - Host, Web Client, and MCP components;
 - profile/L1 prompt sections and an L3 SOP skill provider;
