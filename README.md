@@ -356,11 +356,11 @@ memex_import path="<GA memory 目录>" dry_run=true
 - `memex_distill` 基于显式标记（`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`），不是 LLM 总结；
 - MCP 不提供 `memex_distill` / `memex_commit`；`memex-mcp` 与 DSH 插件共享本地 JSON 存储；
 - `profileApproval` 默认 `host`，需要宿主支持审批；`arg` 模式只是要求 `approved=true`，不是真实审批；
-- 真实父 Agent 的批量提交、高并发同时写、session fork/replay 尚未端到端验证；0.3.0 的压缩恢复、项目上下文重注、项目绑定与切目录回退已在隔离真实 DSH profile（临时 `DSH_HOME`、真实 `/compact` 与 `workingDirectory.set`）live 验证通过（2026-12-27）；发布部署后仍应在桌面 profile/host 复验。
+- 真实父 Agent 的批量提交、高并发同时写、session fork/replay 尚未端到端验证；0.3.0 的压缩恢复、项目上下文重注、项目绑定与切目录回退已在隔离真实 DSH profile 与启用后的桌面 profile/host 实机（临时测试数据目录与测试驱动插件隔离）live 验证通过（2026-12-27）。
 
 ## 版本
 
-候选版本 **0.3.0**（隔离真实 DSH live 验证已通过，尚未 push/发布部署；包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回、0.2.1 来源展示与 Dreaming 整理、0.2.2 schema 热修复、0.2.3 记忆形成流程优化、0.2.4 来源命中显示/召回日志/触发词质量/Dreaming 计划修复、0.2.5 自动召回按需门禁、0.2.6 召回诊断日志与相关词记录，以及 0.3.0 上下文可靠性增强）：
+候选版本 **0.3.0**（真实 DSH live 验证已通过（隔离 profile + 桌面 profile/host 实机），尚未 push/发布部署；包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回、0.2.1 来源展示与 Dreaming 整理、0.2.2 schema 热修复、0.2.3 记忆形成流程优化、0.2.4 来源命中显示/召回日志/触发词质量/Dreaming 计划修复、0.2.5 自动召回按需门禁、0.2.6 召回诊断日志与相关词记录，以及 0.3.0 上下文可靠性增强）：
 
 - Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；
