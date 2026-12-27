@@ -680,15 +680,18 @@ window.__ModuleLoader__.load({
         h('div', { className: 'memex-card' },
           h('div', { className: 'memex-card-head' },
             h('h3', null, `最近自动召回（${recallLog.length}）`),
-            h('span', { className: 'memex-muted' }, '只记录标题线索，不存上下文原文'),
+            h('span', { className: 'memex-muted' }, '只记录相关词/分数线索，不存上下文原文'),
           ),
           recallLog.length === 0
-            ? h('div', { className: 'memex-empty' }, '还没有自动召回记录。命中 L2 且满足阈值时才会注入并记录。')
+            ? h('div', { className: 'memex-empty' }, '还没有自动召回记录。命中 L2 且满足阈值时才会注入并记录；低于阈值的候选会写入 recall-trace.jsonl 供调参。')
             : recallLog.map(entry => h('div', { key: entry.id, className: 'memex-record' },
               h('div', { className: 'memex-record-head' },
                 h('strong', null, formatTimeValue(entry.ts)),
                 h('span', { className: 'memex-muted' }, `session ${String(entry.sessionId ?? '').replace(/^session-/, '').slice(0, 8) || '-'} · turn ${entry.turn ?? 0}${entry.truncated ? ' · 已截断' : ''}`),
               ),
+              (entry.priorityTerms ?? []).length ? h('div', { className: 'memex-muted' },
+                `当前词：${entry.priorityTerms.slice(0, 8).join('+')}${entry.priorityTerms.length > 8 ? '…' : ''}${entry.minScore != null ? ` · 阈值=${entry.minScore}` : ''}`,
+              ) : null,
               (entry.items ?? []).map(item => h('div', { key: item.id, className: 'memex-meta' },
                 h('span', null, recordLabel(item.id)),
                 h('span', null, `分=${item.score ?? 0}`),

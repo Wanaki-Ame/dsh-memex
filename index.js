@@ -89,6 +89,8 @@ export const Config = z.object({
   recallEvidenceQuote: z.boolean().default(false).description('自动召回块是否带证据 quote；默认不带。'),
   recallLogEnabled: z.boolean().default(true).description('是否记录最近自动召回日志。'),
   recallLogLimit: z.number().default(100).description('召回日志上限；0 关闭。'),
+  recallTraceEnabled: z.boolean().default(true).description('是否把每次候选命中的召回判定（相关词/分数/阈值/结果）写入 dataDir/recall-trace.jsonl 供调参。'),
+  recallTraceMaxBytes: z.number().default(10 * 1024 * 1024).description('召回诊断日志 recall-trace.jsonl 大小上限（字节），超过后轮转为 .1。'),
   stateRecallLimit: z.number().default(20).description('/state 默认返回最近召回条数。'),
   sourceEvidenceChars: z.number().default(160).description('工具/面板单条证据 quote 截断字符数。'),
   dreamingEnabled: z.boolean().default(true).description('启用 Dreaming 子系统。'),
@@ -339,6 +341,7 @@ export function apply(ctx, raw) {
         projectId: project.projectId,
         state: recallState.get(sessionId),
         skip: child && config.recallSkipChild,
+        child,
       })
       if (recalled.state) recallState.set(sessionId, recalled.state)
       if (recalled.notice) {

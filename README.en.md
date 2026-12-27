@@ -4,7 +4,7 @@
 
 > A long-term memory and self-evolution plugin for DeepSeek Harness
 
-**Current version: v0.2.5** · Compatible with DSH `^0.3.0-rc.2` · MIT License
+**Current version: v0.2.6** · Compatible with DSH `^0.3.0-rc.2` · MIT License
 
 Memex keeps DSH agents from starting from zero. It distills genuinely reusable experience from a task, persists it as long-term memory when verifiable evidence supports it, and brings it back in later sessions. It is not a chat transcript: it is a layered memory system with budgets and auditing.
 
@@ -24,7 +24,7 @@ DSH session logs remember one conversation, but experience across sessions needs
 - **Profile + L1 hot memory**: the user profile and core rules are injected as prompt sections and are visible in every session.
 - **L2/L3 tiers**: facts and documents are retrieved on demand; SOPs appear dynamically as DSH skills; tool references point to registered DSH tools.
 - **15 memory tools**: read, search, write, distill, project memory, cleanup, metrics, provenance display, Dreaming consolidation, import, and export.
-- **Provenance and recall log**: recall blocks show source and matched fields/score; `memex_read` / `memex_search` return source/evidence/match details; `meta.recallLog` records recent recalls (only id/score/matched terms, never raw context).
+- **Provenance and recall log**: recall blocks show source and matched fields/score; `memex_read` / `memex_search` return source/evidence/match details; `meta.recallLog` records recent recalls (id/score/matched terms plus request terms and threshold, never raw context); `dataDir/recall-trace.jsonl` appends every candidate-hit recall decision (including below-threshold near misses, candidate scores, related terms, and the threshold snapshot) for later threshold tuning.
 - **Dreaming consolidation**: deterministic local cleanup of global L2: merge exact duplicates, enrich empty triggers with high-discrimination terms, and report near-duplicates/conflicts/stale/promotion suggestions; never deletes, never edits content, never calls a model; supports idle/startup background runs and manual `memex_dream`.
 - **Actionable memory formation**: write one marker line in the reply (`事实:`/`规则:`/`决定:`/`SOP:` etc.) → `memex_distill` returns candidates with `evidence`, suggested `triggers`, and a commit-ready candidates JSON → review and `memex_commit`; reminders and dirty hints never write memory automatically.
 - **Evidence and guards**: L1 single-patch net growth ≤20, default 3000/hard limit 5000; distill/commit verify session events, quoteHash, and candidate-content association; unverified L2 records are only marked `unverified` and never injected into L1/SOP; secret scanning, optimistic versions, and audit logs.
@@ -205,6 +205,8 @@ The plugin row id is `memex`. Common settings:
 | `recallEvidenceQuote` | `false` | Include evidence quotes in recall blocks (off by default) |
 | `recallLogEnabled` | `true` | Record recent automatic recalls |
 | `recallLogLimit` | `100` | Max recall log entries (0 disables) |
+| `recallTraceEnabled` | `true` | Append every candidate-hit recall decision to `recall-trace.jsonl` for threshold tuning |
+| `recallTraceMaxBytes` | `10485760` | Max size of `recall-trace.jsonl` in bytes (default 10 MiB; rotates to `.1`) |
 | `stateRecallLimit` | `20` | Default recent recalls returned by `/state` |
 | `sourceEvidenceChars` | `160` | Max characters per evidence quote in tools/panel |
 | `dreamingEnabled` | `true` | Enable the Dreaming subsystem |
@@ -264,7 +266,8 @@ reminder:
 
 - **Recall source/match**: each line looks like `- Title（id｜来源: 会话提纯·证据2·sess a1b2/t3｜命中: 触发词GitHub+标题代理·分=12）：snippet`; source and match can be disabled independently with `recallShowSource`/`recallShowWhy`; evidence quotes are absent from prompts by default (`recallEvidenceQuote:false`).
 - **Tool output**: `memex_read` returns `source/sourceLabel/evidenceStatus/evidence/triggers/tags/createdAt/updatedAt/editedBy/status/provenance`; `memex_search` returns `matched/fields/byField/source/sourceLabel/evidenceStatus`; evidence quotes are redacted and truncated (`sourceEvidenceChars`).
-- **Recall log**: every actual injection writes to `meta.recallLog` (bounded by `recallLogLimit`) with id/score/matched terms/field counts/session/turn/step only — never raw context, record content, or evidence quotes; the panel's **Sources** tab shows recent recalls and Dreaming runs.
+- **Recall log**: every actual injection writes to `meta.recallLog` (bounded by `recallLogLimit`) with id/score/matched terms/field counts/session/turn/step plus `priorityTerms` (request terms from the current user message + `working.keyInfo`, ≤16) and the `minScore` threshold — never raw context, record content, or evidence quotes; the panel's **Sources** tab shows recent recalls, request terms/threshold, and Dreaming runs.
+- **Recall trace (for tuning)**: every recall evaluation that yields at least one candidate with `priorityScore > 0` (actual injections, below-threshold near misses, `no_context`/`no_selection`/`empty_block`, etc.) appends one JSON line to `dataDir/recall-trace.jsonl` with `v/id/ts/sessionId/turn/step/child/outcome/injected`, a `threshold` snapshot (`minScore/maxItems/maxPerTurn/maxChars/contextChars`), `terms` (`user/working/priority`: current user terms, `working.keyInfo` terms, and the combined request terms), `candidates` (`priorityScore/priorityMatched/priorityFields/priorityByField`, `score/matched/fields/byField`, `excluded/selected`), `injectedIds`, `turnInjectedBefore/After`, `truncated`, etc. Zero-overlap steps are not written. It stores only record ids, redacted/clipped request/matched terms (≤48 chars), and scores — never raw prompts, context, record content, or evidence quotes. The file is capped by `recallTraceMaxBytes` (default 10 MiB, rotates to `recall-trace.jsonl.1`); set `recallTraceEnabled:false` to disable. After running for a while, aggregate by `outcome`, `priorityScore`, `minScore`, `priorityByField`, etc. to choose thresholds.
 - **Dreaming scope**: only `L2 + global + active + non-private + non-unverified`. In `safe` mode it automatically:
   1. merges exact duplicates by `normalizeContent`: keeps the canonical record, archives duplicates with `mergedInto`/`archivedBy:'dreaming'`, and leaves content/title/source unchanged;
   2. fills `triggers=[]` with 1–3 high-discrimination terms (TF-IDF threshold, disable with `dreamingAutoEnrich`).
@@ -339,7 +342,7 @@ It is suitable for backup, audit, or migration to another machine. It does not e
 
 ## Version
 
-Current version **0.2.5** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, 0.2.3 memory-formation improvements, 0.2.4 fixes for recall match display, recall-log clipping, trigger quality, and Dreaming planning, and the 0.2.5 on-demand recall gate):
+Current version **0.2.6** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, 0.2.3 memory-formation improvements, 0.2.4 fixes for recall match display, recall-log clipping, trigger quality, and Dreaming planning, 0.2.5 on-demand recall gate, and 0.2.6 recall diagnostics and related-term logging):
 
 - Host, Web Client, and MCP components;
 - profile/L1 prompt sections and an L3 SOP skill provider;
@@ -353,6 +356,7 @@ Current version **0.2.5** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fi
 - L2 catalog section, `memex_index({layer:"L2"})`, enhanced Chinese/term search, and local pre-step auto-recall (catalog/recall inject only titles + summaries + data notice).
 - Provenance model and recall log, source/match display, safe Dreaming consolidation with background scheduling, `memex_dream`, and the panel **Sources** tab.
 - Distilled candidates carry evidence/triggers plus commit-ready JSON; reminders spell out the marker → distill → commit flow.
+- Related terms and threshold stored in `meta.recallLog`; `recall-trace.jsonl` records every candidate-hit recall decision, candidate scores, and near misses for later threshold tuning.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history (Chinese).
 

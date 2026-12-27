@@ -4,7 +4,7 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.2.5** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.2.6** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
 Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，在可校验证据支持时沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
@@ -24,7 +24,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **profile + L1 热记忆**：用户画像与核心规则以提示词 section 注入，每次会话自动可见。
 - **L2/L3 分层**：事实/文档按需检索；SOP 以 DSH skill 形式动态出现；工具引用指向已注册的 DSH tool。
 - **15 个记忆工具**：覆盖读取、检索、写入、提纯、项目记忆、清理、指标、来源展示、Dreaming 整理、导入和导出。
-- **来源与召回日志**：自动召回块显示来源与命中字段/分数；`memex_read`/`memex_search` 返回来源/证据/命中详情；`meta.recallLog` 记录最近召回（只含 id/分数/命中词，不存上下文原文）。
+- **来源与召回日志**：自动召回块显示来源与命中字段/分数；`memex_read`/`memex_search` 返回来源/证据/命中详情；`meta.recallLog` 记录最近召回（id/分数/命中词 + 当前请求词/阈值，不存上下文原文）；`dataDir/recall-trace.jsonl` 追加每次候选命中的召回判定（含低于阈值的近失候选、候选分数、相关词与阈值快照），供后续统一调参。
 - **Dreaming 整理**：本地确定性整理 global L2：合并完全重复项、为空 triggers 补高区分度触发词，其余（近重复/冲突/过期/提升）只给建议；不删除、不改正文、不调用模型；支持空闲/启动后台运行与 `memex_dream` 手动运行。
 - **可落地的记忆形成流程**：回复中写一行 `事实:`/`规则:`/`决定:`/`SOP:` 等标记 → `memex_distill` 返回带 `evidence`、`triggers` 建议和可直接提交 candidates JSON → 审阅后 `memex_commit`；提醒和 dirty hint 不会自动写入。
 - **证据与守卫**：L1 单次净增 ≤20、默认 3000/硬上限 5000；distill/commit 校验会话事件、quoteHash 与候选内容关联；未校验 L2 只标记 unverified，不进入 L1/SOP 注入；密钥扫描、乐观版本、审计日志。
@@ -205,6 +205,8 @@ MCP 客户端配置示例：
 | `recallEvidenceQuote` | `false` | 召回块是否带证据 quote（默认不带） |
 | `recallLogEnabled` | `true` | 是否记录最近自动召回日志 |
 | `recallLogLimit` | `100` | 召回日志上限（0 关闭） |
+| `recallTraceEnabled` | `true` | 是否把每次候选命中的召回判定写入 `recall-trace.jsonl`（调参用） |
+| `recallTraceMaxBytes` | `10485760` | `recall-trace.jsonl` 大小上限（字节，默认 10 MiB；超过后轮转为 `.1`） |
 | `stateRecallLimit` | `20` | `/state` 默认返回最近召回条数 |
 | `sourceEvidenceChars` | `160` | 工具/面板单条证据 quote 截断字符数 |
 | `dreamingEnabled` | `true` | 启用 Dreaming 子系统 |
@@ -264,7 +266,8 @@ reminder:
 
 - **召回块来源/命中**：每条形如 `- 标题（id｜来源: 会话提纯·证据2·sess a1b2/t3｜命中: 触发词GitHub+标题代理·分=12）：摘要`；来源/命中可分别用 `recallShowSource`/`recallShowWhy` 关闭；证据 quote 默认不进提示词（`recallEvidenceQuote:false`）。
 - **工具输出**：`memex_read` 返回 `source/sourceLabel/evidenceStatus/evidence/triggers/tags/createdAt/updatedAt/editedBy/status/provenance`；`memex_search` 返回 `matched/fields/byField/source/sourceLabel/evidenceStatus`；证据 quote 默认脱敏截断（`sourceEvidenceChars`）。
-- **召回日志**：每次实际注入写入 `meta.recallLog`（最多 `recallLogLimit` 条），只保存 id/分数/命中词/字段计数/session/turn/step，不保存上下文原文、正文或证据 quote；面板「来源」tab 显示最近召回及 Dreaming 运行记录。
+- **召回日志**：每次实际注入写入 `meta.recallLog`（最多 `recallLogLimit` 条），保存 id/分数/命中词/字段计数/session/turn/step，以及 `priorityTerms`（当前用户消息 + `working.keyInfo` 的请求词，≤16）和 `minScore` 阈值；只存脱敏截断后的词，不保存上下文原文、正文或证据 quote；面板「来源」tab 显示最近召回、当前词与阈值，以及 Dreaming 运行记录。
+- **召回诊断日志（调参用）**：每次召回判定只要在当前请求词下有候选得分 > 0（包括实际注入、低于阈值的近失、`no_context`/`no_selection`/`empty_block` 等），就向 `dataDir/recall-trace.jsonl` 追加一行 JSON：`v/id/ts/sessionId/turn/step/child/outcome/injected`、阈值快照 `threshold`（`minScore/maxItems/maxPerTurn/maxChars/contextChars`）、`terms`（`user/working/priority`：当前用户词、`working.keyInfo` 词、合并后的请求词）、`candidates`（`priorityScore/priorityMatched/priorityFields/priorityByField`、`score/matched/fields/byField`、`excluded/selected`）、`injectedIds`、`turnInjectedBefore/After`、`truncated` 等；零重合的普通步骤不写。只保存记录 id、脱敏并截断（≤48 字符）的请求词/命中词和分数，不保存原始提问、上下文、正文或证据 quote；文件默认上限 10 MiB（`recallTraceMaxBytes`），超过后轮转为 `recall-trace.jsonl.1`；`recallTraceEnabled:false` 可关闭。运行一段时间后可按 `outcome`、`priorityScore`、`minScore`、`priorityByField` 等聚合分析再定阈值。
 - **Dreaming 范围**：只处理 `L2 + global + active + 非 private + 非 unverified`；safe 模式自动：
   1. 合并 `normalizeContent` 完全相同的重复项：canonical 保留，重复项归档并记录 `mergedInto`/`archivedBy:'dreaming'`，不改正文/标题/source；
   2. 给 `triggers=[]` 的记录补 1–3 个高区分度触发词（TF-IDF 门槛，`dreamingAutoEnrich` 可关）；
@@ -339,7 +342,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 
 ## 版本
 
-当前版本 **0.2.5**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回、0.2.1 来源展示与 Dreaming 整理、0.2.2 schema 热修复、0.2.3 记忆形成流程优化、0.2.4 来源命中显示/召回日志/触发词质量/Dreaming 计划修复，以及 0.2.5 自动召回按需门禁）：
+当前版本 **0.2.6**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回、0.2.1 来源展示与 Dreaming 整理、0.2.2 schema 热修复、0.2.3 记忆形成流程优化、0.2.4 来源命中显示/召回日志/触发词质量/Dreaming 计划修复、0.2.5 自动召回按需门禁，以及 0.2.6 召回诊断日志与相关词记录）：
 
 - Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；
@@ -353,6 +356,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 - L2 目录 section、`memex_index({layer:"L2"})`、中文/术语检索增强与 pre-step 本地自动召回（目录/召回仅注入标题+摘要+数据声明）。
 - 来源模型/召回日志、来源+命中展示、梦醒（Dreaming）安全整理与后台调度、`memex_dream` 工具、面板「来源」tab。
 - distill 候选带 evidence/triggers 与可直接提交 JSON；提醒文案给出显式标记→distill→commit 流程。
+- 召回相关词/阈值写入 `meta.recallLog`；`recall-trace.jsonl` 记录每次候选命中的召回判定、候选分数与近失候选，供后续统一调参。
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 

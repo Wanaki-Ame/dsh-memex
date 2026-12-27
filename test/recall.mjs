@@ -220,4 +220,86 @@ const keyInfoRecall = autoRecall({
 })
 assert.ok(keyInfoRecall.notice && keyInfoRecall.notice.text.includes('回滚流程'), 'working.keyInfo may explicitly keep a topic in demand')
 
+// Recall diagnostics: every candidate hit (including below-threshold near
+// misses) records the request terms, candidate scores and threshold snapshot,
+// without ever persisting raw prompt/context text.
+const traceEntries = []
+const traceRecalls = []
+const traceStore = {
+  activeRecords: () => autoRecords,
+  bumpMetric() {},
+  recordRecall: entry => traceRecalls.push(entry),
+  recordRecallTrace: entry => traceEntries.push(entry),
+}
+const traceConfig = { ...rollbackConfig, recallTraceEnabled: true, recallTraceMaxItems: 3, recallMaxChars: 800 }
+const traceDecision = { messages: [latestUser('请访问外网 proxy')] }
+const injected = autoRecall({
+  store: traceStore, config: traceConfig, session: { id: 'session-trace', snapshotEvents: () => [] },
+  working: { keyInfo: '回滚部署', reminder: { currentTurn: 1 } },
+  decision: traceDecision, projectId: 'current', child: true,
+})
+assert.ok(injected.notice && injected.notice.ids.includes('c'))
+assert.equal(traceEntries.length, 1)
+const injectedTrace = traceEntries[0]
+assert.equal(injectedTrace.outcome, 'injected')
+assert.equal(injectedTrace.injected, true)
+assert.equal(injectedTrace.child, true)
+assert.equal(injectedTrace.sessionId, 'session-trace')
+assert.equal(injectedTrace.turn, 1)
+assert.deepEqual(injectedTrace.threshold, { minScore: 3, maxItems: 3, maxPerTurn: 2, maxChars: 800, contextChars: 2000 })
+assert.ok(injectedTrace.terms.user.includes('外网'))
+assert.ok(injectedTrace.terms.working.includes('回滚'))
+assert.ok(injectedTrace.terms.priority.includes('外网'))
+assert.ok(injectedTrace.candidates.some(candidate => (
+  candidate.id === 'c' && candidate.selected === true && candidate.priorityScore >= 3
+  && candidate.score >= 3 && candidate.priorityByField.triggers.includes('外网')
+)))
+assert.ok(injectedTrace.candidates.every(candidate => candidate.selected === injected.notice.ids.includes(candidate.id)))
+assert.deepEqual(injectedTrace.injectedIds, injected.notice.ids)
+assert.ok(!JSON.stringify(injectedTrace).includes('请访问外网'))
+assert.equal(traceRecalls.length, 1)
+assert.equal(traceRecalls[0].minScore, 3)
+assert.ok(traceRecalls[0].priorityTerms.includes('外网'))
+assert.ok(!JSON.stringify(traceRecalls[0]).includes('请访问外网'))
+
+// Below-threshold near misses are recorded for later threshold tuning and do
+// not inject or count as a recall.
+const weakRecord = { ...base, id: 'weak', title: '天气', content: '外网 外网', updatedAt: 1 }
+const belowTraces = []
+const belowRecalls = []
+const belowStore = {
+  activeRecords: () => [weakRecord],
+  bumpMetric() {},
+  recordRecall: entry => belowRecalls.push(entry),
+  recordRecallTrace: entry => belowTraces.push(entry),
+}
+const below = autoRecall({
+  store: belowStore, config: traceConfig, session: { id: 'session-below', snapshotEvents: () => [] },
+  working: { reminder: { currentTurn: 1 } }, decision: traceDecision,
+})
+assert.equal(below.notice, null)
+assert.equal(belowRecalls.length, 0)
+assert.equal(belowTraces.length, 1)
+assert.equal(belowTraces[0].outcome, 'below_threshold')
+assert.equal(belowTraces[0].injected, false)
+assert.equal(belowTraces[0].candidates.length, 1)
+assert.equal(belowTraces[0].candidates[0].id, 'weak')
+assert.equal(belowTraces[0].candidates[0].priorityScore, 2)
+assert.equal(belowTraces[0].candidates[0].selected, false)
+assert.ok(belowTraces[0].terms.priority.includes('外网'))
+
+// Zero-overlap prompts and disabled recall are not recall decisions, so they
+// do not write trace rows.
+const quietTraces = []
+const quietStore = { activeRecords: () => [rollback], bumpMetric() {}, recordRecallTrace: entry => quietTraces.push(entry) }
+autoRecall({
+  store: quietStore, config: rollbackConfig, session: { id: 'session-quiet', snapshotEvents: () => [] },
+  working: { reminder: { currentTurn: 1 } }, decision: { messages: [latestUser('今天天气怎么样')] },
+})
+autoRecall({
+  store: quietStore, config: { ...rollbackConfig, recallEnabled: false }, session: { id: 'session-quiet', snapshotEvents: () => [] },
+  working: { reminder: { currentTurn: 1 } }, decision: { messages: [latestUser('现在需要立即回滚部署')] },
+})
+assert.equal(quietTraces.length, 0)
+
 console.log('memex recall tests passed')

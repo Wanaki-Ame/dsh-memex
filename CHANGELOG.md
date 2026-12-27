@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.2.6 — 2026-12-27（召回诊断：相关词、候选分数与阈值快照）
+
+- **召回相关词**：`autoRecall` 在 `meta.recallLog` 实际召回条目中补充 `priorityTerms`（当前用户消息 + `working.keyInfo` 的请求词，≤16）与 `minScore` 阈值；面板「来源」tab 显示“当前词 … · 阈值=…”。只存脱敏截断后的词，不存原始提问/上下文/正文。
+- **召回诊断日志**：新增 `recallTraceEnabled`（默认 `true`）与 `recallTraceMaxBytes`（默认 10 MiB）；每次**候选命中**的召回判定（实际注入、低于阈值的近失、`no_context`/`no_selection`/`empty_block` 等）追加到 `dataDir/recall-trace.jsonl`：记录 `outcome/injected/child`、阈值快照（`minScore/maxItems/maxPerTurn/maxChars/contextChars`）、`terms`（`user/working/priority`：当前用户词、`working.keyInfo` 词、合并请求词）、`candidates`（`priorityScore/priorityMatched/priorityFields/priorityByField`、`score/matched/fields/byField`、`excluded/selected`）、`injectedIds`、`turnInjectedBefore/After`、`truncated` 等；零重合的普通步骤不写。只保存 id、脱敏截断（≤48 字符）的请求词/命中词和分数，不保存原始提问、上下文、正文或证据 quote；文件超过上限轮转为 `recall-trace.jsonl.1`。
+- **测试**：新增 `test/recall-trace.mjs`（追加写入、脱敏/截断、近失只写 trace、轮转、关闭、`recallLog` 相关词）；`test/recall.mjs` 新增实际召回/近失/零重合/关闭 trace 断言；27 个隔离测试全部通过。
+
 ## 0.2.5 — 2026-12-26（自动召回改回真正按需）
 
 - **问题**：0.2.4 的自动召回把最近 12 条会话事件/工具结果（最多 2000 字符）也都计入打分；只凭旧上下文里的 `object`/`json`/`tool` 等词就能达到 `recallMinScore`，导致当前用户问题与记忆无关时也注入 L2 来源块。`latestUserTexts` 默认取最近 2 条用户消息，也会把上一轮话题带进当前轮。
