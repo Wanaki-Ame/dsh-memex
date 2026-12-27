@@ -356,11 +356,11 @@ It is suitable for backup, audit, or migration to another machine. It does not e
 - `memex_distill` is based on explicit markers (`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`), not LLM summarization.
 - MCP does not provide `memex_distill` / `memex_commit`; `memex-mcp` shares the local JSON store with the DSH plugin.
 - `profileApproval` defaults to `host` and requires host approval support; `arg` only requires `approved=true`, which is not real approval.
-- Real parent-agent batch commits, high-concurrency simultaneous writes, and session fork/replay have not been verified end-to-end; 0.3.0 compaction restore/project pinning are covered by isolated tests, a stub-based host wiring test of the real `index.js`, and source-level assertions, but have not yet been tested end-to-end against a live DSH compaction flow.
+- Real parent-agent batch commits, high-concurrency simultaneous writes, and session fork/replay have not been verified end-to-end; 0.3.0 compaction restore, project directory re-injection, project pinning, and directory-change fallback have passed live validation in an isolated real DSH profile (temporary `DSH_HOME`, real `/compact`, and `workingDirectory.set`) on 2026-12-27; they should still be re-verified on the desktop profile/host after release deployment.
 
 ## Version
 
-Candidate version **0.3.0** (no release built yet; pending real DSH live verification; includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, 0.2.3 memory-formation improvements, 0.2.4 fixes for recall match display, recall-log clipping, trigger quality, and Dreaming planning, 0.2.5 on-demand recall gate, 0.2.6 recall diagnostics and related-term logging, and 0.3.0 context reliability):
+Candidate version **0.3.0** (isolated real-DSH live validation passed; not yet pushed/published or deployed; includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, 0.2.3 memory-formation improvements, 0.2.4 fixes for recall match display, recall-log clipping, trigger quality, and Dreaming planning, 0.2.5 on-demand recall gate, 0.2.6 recall diagnostics and related-term logging, and 0.3.0 context reliability):
 
 - Host, Web Client, and MCP components;
 - profile/L1 prompt sections and an L3 SOP skill provider;
