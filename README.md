@@ -4,7 +4,7 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.2.6** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.3.0** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
 Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，在可校验证据支持时沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
@@ -25,6 +25,8 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **L2/L3 分层**：事实/文档按需检索；SOP 以 DSH skill 形式动态出现；工具引用指向已注册的 DSH tool。
 - **15 个记忆工具**：覆盖读取、检索、写入、提纯、项目记忆、清理、指标、来源展示、Dreaming 整理、导入和导出。
 - **来源与召回日志**：自动召回块显示来源与命中字段/分数；`memex_read`/`memex_search` 返回来源/证据/命中详情；`meta.recallLog` 记录最近召回（id/分数/命中词 + 当前请求词/阈值，不存上下文原文）；`dataDir/recall-trace.jsonl` 追加每次候选命中的召回判定（含低于阈值的近失候选、候选分数、相关词与阈值快照），供后续统一调参。
+- **命中片段与上下文可靠性（0.3.0）**：`memex_search` 与自动召回摘要围绕命中词截取（长文档命中后不再只显示开头）；上下文压缩成功后下一次 pre-step 仅对当前会话回注一次 `working.key_info`（脱敏、默认 ≤600 字符）；会话首次绑定项目，切换工作目录时项目级记忆暂停并拒绝 project 写入（`scopeGuard`）；父会话首轮注入当前项目 L1 规则与 L3 SOP 目录（不含正文）；`local-only` 静态门禁守住运行时不联网。
+- **Skill 纪律（0.3.0）**：`memex-memory` skill 内置指令优先级链（system/developer > AGENTS.md > 当前用户 > 存储记忆）、活代码/测试验证、按需搜索、保存与遗忘判断，避免过度搜索、临时指令长期化或照搬旧记忆。
 - **Dreaming 整理**：本地确定性整理 global L2：合并完全重复项、为空 triggers 补高区分度触发词，其余（近重复/冲突/过期/提升）只给建议；不删除、不改正文、不调用模型；支持空闲/启动后台运行与 `memex_dream` 手动运行。
 - **可落地的记忆形成流程**：回复中写一行 `事实:`/`规则:`/`决定:`/`SOP:` 等标记 → `memex_distill` 返回带 `evidence`、`triggers` 建议和可直接提交 candidates JSON → 审阅后 `memex_commit`；提醒和 dirty hint 不会自动写入。
 - **证据与守卫**：L1 单次净增 ≤20、默认 3000/硬上限 5000；distill/commit 校验会话事件、quoteHash 与候选内容关联；未校验 L2 只标记 unverified，不进入 L1/SOP 注入；密钥扫描、乐观版本、审计日志。
@@ -43,7 +45,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 | `L2` | 环境事实、决策、长文档 | 按需 `memex_read` / `memex_search` |
 | `L3` | 场景 SOP（skill）、工具引用（tool_ref） | 按需加载 skill / 工具 |
 | `L4` | 会话历史 | 由 DSH session log 保存；Memex 不复制完整 L4，默认不保存 assistant 原文（可显式开启脱敏截断摘要） |
-| `working` | 当前任务约束、进度、摘要 | 当前会话短期状态；默认单字段 ≤2000 字符、最多 50 会话、30 天 TTL |
+| `working` | 当前任务约束、进度、摘要、会话绑定的项目 | 当前会话短期状态；默认单字段 ≤2000 字符、最多 50 会话、30 天 TTL；首次进入会话时绑定项目，压缩后可一次性回注 `key_info` |
 
 ## 工作方式
 
@@ -182,6 +184,11 @@ MCP 客户端配置示例：
 | `workingMaxSessions` | `50` | working 最多保留会话数 |
 | `workingTtlDays` | `30` | working 会话过期天数；0 表示不按时间清理 |
 | `workingCaptureSummary` | `false` | 是否把 assistant 文本脱敏截断后写入 working.summary；默认关闭 |
+| `compactionRestore` | `true` | 上下文压缩成功后下一次 pre-step 是否回注当前会话 `working.key_info`（单会话、每次压缩最多一次） |
+| `compactionRestoreMaxChars` | `600` | 压缩恢复注入的 `key_info` 字符上限 |
+| `scopeGuard` | `true` | 会话首次绑定的 workspace/project 是否固定；切目录后暂停项目级记忆并拒绝 project 写入 |
+| `projectContextIndex` | `true` | 父会话首轮是否注入当前项目 L1/L3 SOP 目录（不含正文） |
+| `projectContextIndexMaxChars` | `600` | 项目上下文目录字符上限 |
 | `stateRecordLimit` | `200` | `/state` 单页最大记录数 |
 | `stateWorkingLimit` | `20` | `/state` 单页最大 working 会话数 |
 | `stateAuditLimit` | `50` | `/state` 单页最大审计条数 |
@@ -209,6 +216,7 @@ MCP 客户端配置示例：
 | `recallTraceMaxBytes` | `10485760` | `recall-trace.jsonl` 大小上限（字节，默认 10 MiB；超过后轮转为 `.1`） |
 | `stateRecallLimit` | `20` | `/state` 默认返回最近召回条数 |
 | `sourceEvidenceChars` | `160` | 工具/面板单条证据 quote 截断字符数 |
+| `searchSnippetChars` | `240` | `memex_search` 每条结果摘要字符上限；命中在正文深处时展示命中附近片段 |
 | `dreamingEnabled` | `true` | 启用 Dreaming 子系统 |
 | `dreamingAutoRun` | `true` | 是否后台自动运行（idle/startup） |
 | `dreamingMode` | `safe` | `safe` 自动应用安全子集；`suggest` 仅建议/日志 |
@@ -261,6 +269,14 @@ reminder:
 - `memex_index({layer:"L2"})` 可随时浏览目录，返回带数据声明的文本与 `catalog/total/shown/truncated`；空目录显示 0 条提示而不是空输出。`memex_search` 使用中文 bigram/英文/IP/端口术语与 triggers 权重（`问题` 这类停用词或单字查询会回退到子串匹配）；日期/版本/计数等纯数字不再占用召回术语名额（IP/URL 端口及 `端口 8080`/`port: 443` 仍保留）；`memex_cleanup` 会提示无 triggers/tags 的 L2。
 - `memex_metrics` 输出包含 `自动召回=recalls`。
 - 两者可独立关闭：`l2CatalogEnabled:false`、`recallEnabled:false`；`recallSkipChild:true` 可跳过子 Agent 自动召回。
+
+### 上下文可靠性（0.3.0）
+
+- **压缩后恢复**：`session/event` 收到成功的 `compaction/end` 后，只给该会话记一个待恢复标记；下一次 `agent/pre-step` 若该会话有非空 `working.key_info`，注入一次恢复 notice（含数据声明与“当前用户请求优先”提示），随后清除标记。`key_info` 先脱敏再截断到 `compactionRestoreMaxChars`（默认 600 字符）；空 `key_info`、子 Agent、`compactionRestore:false` 不注入；每个成功压缩事件最多一次（同一会话多次压缩则每次各一次）。这是**单会话短期上下文**：不读取/写入 L1/L2/L3，不跨会话。DSH 在“压缩后、下一次 pre-step 前”重启会丢内存标记（`working` 仍在本地，可用 `memex_working get` 读取）。
+- **会话作用域固定**：父会话首次进入时把 workspace/project 写入 working 的 `workspacePath`/`projectId`/`pinnedAt`；之后当前工作目录与绑定项目不一致时，自动召回只使用 global L2、不注入项目上下文、不重复通知，`memex_project` 与 project-scope 写入抛 `WORKSPACE_SCOPE_CHANGED`，global 读写仍可用；需要切换项目请新开会话。`scopeGuard:false` 可退回“跟随当前目录”的旧行为。
+- **项目上下文目录**：父会话首次进入且有项目 L1 规则/L3 SOP 时，注入一条 ≤`projectContextIndexMaxChars`（默认 600 字符）的目录 notice（L1 规则摘要 + L3 SOP 标题/触发词/id，不含 SOP 正文；含数据声明）；private/unverified/archived 记录不出现；无项目记录不注入；子 Agent 不注入。目录只是导航，全文仍用 `memex_read(id)`，或 `memex_search({scope:"project:<id>"})` 检索。
+- **命中片段**：`memex_search` 与自动召回摘要不再固定取正文开头；先在正文中定位原始查询/命中词，再截取命中前后窗口（约 2/3 前置、1/3 后置），标题/触发词命中时回退为开头；摘要先经密钥脱敏并归一为单行，总长受 `searchSnippetChars`（默认 240）或 `recallSnippetChars` 限制。
+- **local-only 门禁**：`node scripts/check-local-only.mjs`（也是 `npm test` 的一项）扫描 `index.js`、`lib/**`、`mcp/**`、`scripts/**` 中的 `fetch`/`WebSocket`/网络模块/外链 URL；运行时必须 0 命中。浏览器面板 `client.js` 对同源 `/memex/api` 的 `fetch` 是唯一白名单例外。
 
 ### 来源展示与 Dreaming 整理
 
@@ -327,7 +343,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 - `memex_commit` 对照当前会话事件复验 evidence（eventIndex/toolCallId/quoteHash/quote）并校验候选内容与引用消息的关联；失败不增指标；未校验候选不会注入 L1/SOP；
 - 默认不保存 assistant 原文；审计项写入前脱敏并受 `auditRetention` 上限约束；
 - 子 Agent 默认不能写长期记忆（工具限制 + 内核写路径检查）；
-- `private` 记录不进入 prompt/search/skill；project 范围的 L1/SOP 不注入全局 prompt/skill；
+- `private` 记录不进入 prompt/search/skill；project 范围的 L1/SOP 不注入全局 prompt/skill，但会在所属项目的父会话首轮以“项目上下文目录”出现（只含标题/触发词/id 与 L1 规则摘要，不含 SOP 正文）；
 - 可通过 `memex_export` 随时备份。
 
 ## 兼容性与限制
@@ -338,11 +354,11 @@ memex_import path="<GA memory 目录>" dry_run=true
 - `memex_distill` 基于显式标记（`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`），不是 LLM 总结；
 - MCP 不提供 `memex_distill` / `memex_commit`；`memex-mcp` 与 DSH 插件共享本地 JSON 存储；
 - `profileApproval` 默认 `host`，需要宿主支持审批；`arg` 模式只是要求 `approved=true`，不是真实审批；
-- 真实父 Agent 的批量提交、高并发同时写、session fork/replay 尚未端到端验证。
+- 真实父 Agent 的批量提交、高并发同时写、session fork/replay 尚未端到端验证；0.3.0 的压缩恢复/项目绑定由隔离测试、stub 加载真实 `index.js` 的接线测试与源码级断言覆盖，尚未在真实 DSH 压缩流程上做端到端实测。
 
 ## 版本
 
-当前版本 **0.2.6**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回、0.2.1 来源展示与 Dreaming 整理、0.2.2 schema 热修复、0.2.3 记忆形成流程优化、0.2.4 来源命中显示/召回日志/触发词质量/Dreaming 计划修复、0.2.5 自动召回按需门禁，以及 0.2.6 召回诊断日志与相关词记录）：
+当前版本 **0.3.0**（包含 0.1.1 A1–A9、0.1.2 B1–B9、0.1.3 审计修复、0.1.4 面板/迁移修复、0.1.5 按问题计数提醒、0.1.6/0.2.0 L2 目录和自动召回、0.2.1 来源展示与 Dreaming 整理、0.2.2 schema 热修复、0.2.3 记忆形成流程优化、0.2.4 来源命中显示/召回日志/触发词质量/Dreaming 计划修复、0.2.5 自动召回按需门禁、0.2.6 召回诊断日志与相关词记录，以及 0.3.0 上下文可靠性增强）：
 
 - Host、Web Client 与 MCP 三部分；
 - profile/L1 提示词 section，L3 SOP skill provider；
@@ -357,6 +373,7 @@ memex_import path="<GA memory 目录>" dry_run=true
 - 来源模型/召回日志、来源+命中展示、梦醒（Dreaming）安全整理与后台调度、`memex_dream` 工具、面板「来源」tab。
 - distill 候选带 evidence/triggers 与可直接提交 JSON；提醒文案给出显式标记→distill→commit 流程。
 - 召回相关词/阈值写入 `meta.recallLog`；`recall-trace.jsonl` 记录每次候选命中的召回判定、候选分数与近失候选，供后续统一调参。
+- `memex_search`/自动召回命中片段围绕命中词截取；压缩后恢复（单会话、每次压缩最多一次）；会话作用域固定与 project 写入保护；项目 L1/L3 SOP 目录首轮注入；`memex-memory` skill 纪律强化；local-only 运行时无网络门禁。
 
 完整变更见 [CHANGELOG.md](CHANGELOG.md)。
 

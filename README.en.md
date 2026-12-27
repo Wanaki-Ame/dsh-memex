@@ -4,7 +4,7 @@
 
 > A long-term memory and self-evolution plugin for DeepSeek Harness
 
-**Current version: v0.2.6** · Compatible with DSH `^0.3.0-rc.2` · MIT License
+**Current version: v0.3.0** · Compatible with DSH `^0.3.0-rc.2` · MIT License
 
 Memex keeps DSH agents from starting from zero. It distills genuinely reusable experience from a task, persists it as long-term memory when verifiable evidence supports it, and brings it back in later sessions. It is not a chat transcript: it is a layered memory system with budgets and auditing.
 
@@ -25,6 +25,8 @@ DSH session logs remember one conversation, but experience across sessions needs
 - **L2/L3 tiers**: facts and documents are retrieved on demand; SOPs appear dynamically as DSH skills; tool references point to registered DSH tools.
 - **15 memory tools**: read, search, write, distill, project memory, cleanup, metrics, provenance display, Dreaming consolidation, import, and export.
 - **Provenance and recall log**: recall blocks show source and matched fields/score; `memex_read` / `memex_search` return source/evidence/match details; `meta.recallLog` records recent recalls (id/score/matched terms plus request terms and threshold, never raw context); `dataDir/recall-trace.jsonl` appends every candidate-hit recall decision (including below-threshold near misses, candidate scores, related terms, and the threshold snapshot) for later threshold tuning.
+- **Matched snippets and context reliability (0.3.0)**: `memex_search` and auto-recall snippets center on the matched term (long documents no longer show only their opening); after a successful context compaction the next pre-step restores the current session's `working.key_info` once (redacted, default ≤600 chars); each session pins its project on first use and pauses project-scoped memory plus rejects project writes if the working directory changes (`scopeGuard`); the first parent pre-step injects a compact directory of the current project's L1 rules and L3 SOPs (no SOP bodies); a local-only static gate keeps runtime network-free.
+- **Skill discipline (0.3.0)**: the `memex-memory` skill now states the instruction precedence chain (system/developer > AGENTS.md > current user > stored memory), live-code/test verification, on-demand search, and save/forget rules to avoid over-searching, persisting one-off instructions, or trusting stale memory over current code.
 - **Dreaming consolidation**: deterministic local cleanup of global L2: merge exact duplicates, enrich empty triggers with high-discrimination terms, and report near-duplicates/conflicts/stale/promotion suggestions; never deletes, never edits content, never calls a model; supports idle/startup background runs and manual `memex_dream`.
 - **Actionable memory formation**: write one marker line in the reply (`事实:`/`规则:`/`决定:`/`SOP:` etc.) → `memex_distill` returns candidates with `evidence`, suggested `triggers`, and a commit-ready candidates JSON → review and `memex_commit`; reminders and dirty hints never write memory automatically.
 - **Evidence and guards**: L1 single-patch net growth ≤20, default 3000/hard limit 5000; distill/commit verify session events, quoteHash, and candidate-content association; unverified L2 records are only marked `unverified` and never injected into L1/SOP; secret scanning, optimistic versions, and audit logs.
@@ -43,7 +45,7 @@ DSH session logs remember one conversation, but experience across sessions needs
 | `L2` | Environment facts, decisions, long documents | On demand via `memex_read` / `memex_search` |
 | `L3` | Scenario SOPs (skills), tool references (`tool_ref`) | On demand as skills / tools |
 | `L4` | Session history | Stored in the DSH session log; Memex does not copy full L4 and does not store raw assistant text by default (redacted, truncated summaries can be explicitly enabled) |
-| `working` | Current task constraints, progress, summary | Short-lived session state; default per-field limit ≤2000 characters, max 50 sessions, 30-day TTL |
+| `working` | Current task constraints, progress, summary, pinned project | Short-lived session state; default per-field limit ≤2000 characters, max 50 sessions, 30-day TTL; pins the project on first use and may restore `key_info` once after compaction |
 
 ## How it works
 
@@ -182,6 +184,11 @@ The plugin row id is `memex`. Common settings:
 | `workingMaxSessions` | `50` | Max retained working sessions |
 | `workingTtlDays` | `30` | Working session TTL in days; 0 disables time-based cleanup |
 | `workingCaptureSummary` | `false` | Whether to store redacted, truncated assistant text in `working.summary`; disabled by default |
+| `compactionRestore` | `true` | Restore the current session's `working.key_info` once at the next pre-step after a successful compaction |
+| `compactionRestoreMaxChars` | `600` | Max characters of `key_info` injected by the compaction restore |
+| `scopeGuard` | `true` | Pin the first workspace/project seen in a session; pause project memory and reject project writes after a directory change |
+| `projectContextIndex` | `true` | Inject a directory of the current project's L1 rules / L3 SOPs on the first parent pre-step (no SOP bodies) |
+| `projectContextIndexMaxChars` | `600` | Character budget of the project context directory |
 | `stateRecordLimit` | `200` | Max records per `/state` page |
 | `stateWorkingLimit` | `20` | Max working sessions per `/state` page |
 | `stateAuditLimit` | `50` | Max audit entries per `/state` page |
@@ -209,6 +216,7 @@ The plugin row id is `memex`. Common settings:
 | `recallTraceMaxBytes` | `10485760` | Max size of `recall-trace.jsonl` in bytes (default 10 MiB; rotates to `.1`) |
 | `stateRecallLimit` | `20` | Default recent recalls returned by `/state` |
 | `sourceEvidenceChars` | `160` | Max characters per evidence quote in tools/panel |
+| `searchSnippetChars` | `240` | Max characters per `memex_search` snippet; shows a window around a deep body match |
 | `dreamingEnabled` | `true` | Enable the Dreaming subsystem |
 | `dreamingAutoRun` | `true` | Run Dreaming automatically (idle/startup) |
 | `dreamingMode` | `safe` | `safe` applies the safe subset; `suggest` only reports |
@@ -261,6 +269,14 @@ reminder:
 - `memex_index({layer:"L2"})` can browse the catalog at any time and returns text with the data notice plus `catalog/total/shown/truncated`; an empty catalog shows a 0-entry message rather than an empty output. `memex_search` uses CJK bigrams, English words, IP/port terms, and trigger weighting; stopwords such as `问题` or single-character queries fall back to substring matching; pure numbers such as dates, versions, and counts no longer consume recall term slots (IP/URL ports and hints such as `端口 8080`/`port: 443` are still kept); `memex_cleanup` reports L2 records without triggers/tags.
 - `memex_metrics` includes `自动召回=recalls` (auto-recall count).
 - Both features can be disabled independently with `l2CatalogEnabled:false` and `recallEnabled:false`; `recallSkipChild:true` skips sub-agent auto-recall.
+
+### Context reliability (0.3.0)
+
+- **Post-compaction restore**: after a successful `compaction/end` session event, only that session is marked; if the session has non-empty `working.key_info`, its next `agent/pre-step` injects one restore notice (with the data notice and "current user request wins" reminder) and clears the mark. `key_info` is redacted and clipped to `compactionRestoreMaxChars` (default 600 chars); empty `key_info`, sub-agents, and `compactionRestore:false` skip injection; at most once per successful compaction event (each compaction in the same session gets its own restore). This is **single-session short-term context**: it never reads or writes L1/L2/L3 and never crosses sessions. If DSH restarts between the compaction and the next pre-step, the in-memory mark is lost (`working` remains on disk and can be read via `memex_working get`).
+- **Pinned session scope**: the first parent pre-step stores the workspace/project in working (`workspacePath`/`projectId`/`pinnedAt`). If the current working directory later differs from the pinned project, auto-recall uses only global L2, project context is not injected, the mismatch notice is sent once, `memex_project` and project-scoped writes raise `WORKSPACE_SCOPE_CHANGED`, and global reads/writes keep working; open a new session to switch project memory. Set `scopeGuard:false` to restore the old "follow the current directory" behavior.
+- **Project context directory**: the first parent pre-step with project L1 rules/L3 SOPs injects one notice of at most `projectContextIndexMaxChars` (default 600 chars) listing L1 rule summaries and L3 SOP titles/triggers/ids without SOP bodies (plus the data notice); private/unverified/archived records are excluded; nothing is injected when the project has no such records, and sub-agents never receive it. The directory is navigation only — read full content with `memex_read(id)` or search with `memex_search({scope:"project:<id>"})`.
+- **Matched snippets**: `memex_search` and auto-recall snippets no longer always take the record opening; they locate the original query or matched term in the body and take a window around the first hit (roughly 2/3 before, 1/3 after), falling back to the opening for title/trigger-only matches. Snippets are secret-redacted, collapsed to one line, and bounded by `searchSnippetChars` (default 240) or `recallSnippetChars`.
+- **Local-only gate**: `node scripts/check-local-only.mjs` (also part of `npm test`) scans `index.js`, `lib/**`, `mcp/**`, and `scripts/**` for `fetch`/`WebSocket`/network modules/external URLs; runtime must report 0 hits. The browser panel's same-origin `/memex/api` `fetch` in `client.js` is the only allowlisted exception.
 
 ### Provenance display and Dreaming consolidation
 
@@ -327,7 +343,7 @@ It is suitable for backup, audit, or migration to another machine. It does not e
 - `memex_commit` re-verifies evidence (`eventIndex`/`toolCallId`/`quoteHash`/`quote`) against current session events and checks that candidate content is supported by the referenced message; failures do not increase metrics; unverified candidates are never injected into L1/SOP.
 - Assistant raw text is not stored by default; audit entries are redacted before writing and bounded by `auditRetention`.
 - Sub-agents cannot write long-term memory by default (tool restrictions + kernel write-path checks).
-- `private` records never enter prompt/search/skills; project-scoped L1/SOP records are not injected into global prompt/skills.
+- `private` records never enter prompt/search/skills; project-scoped L1/SOP records are not injected into the global prompt/skills, but appear in the owning project's first parent-session **project context directory** (titles/triggers/ids and L1 rule summaries only, never SOP bodies).
 - Back up at any time with `memex_export`.
 
 ## Compatibility and limitations
@@ -338,11 +354,11 @@ It is suitable for backup, audit, or migration to another machine. It does not e
 - `memex_distill` is based on explicit markers (`规则:`/`决定:`/`事实:`/`注意:`/`SOP:`/`结论:`), not LLM summarization.
 - MCP does not provide `memex_distill` / `memex_commit`; `memex-mcp` shares the local JSON store with the DSH plugin.
 - `profileApproval` defaults to `host` and requires host approval support; `arg` only requires `approved=true`, which is not real approval.
-- Real parent-agent batch commits, high-concurrency simultaneous writes, and session fork/replay have not been verified end-to-end.
+- Real parent-agent batch commits, high-concurrency simultaneous writes, and session fork/replay have not been verified end-to-end; 0.3.0 compaction restore/project pinning are covered by isolated tests, a stub-based host wiring test of the real `index.js`, and source-level assertions, but have not yet been tested end-to-end against a live DSH compaction flow.
 
 ## Version
 
-Current version **0.2.6** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, 0.2.3 memory-formation improvements, 0.2.4 fixes for recall match display, recall-log clipping, trigger quality, and Dreaming planning, 0.2.5 on-demand recall gate, and 0.2.6 recall diagnostics and related-term logging):
+Current version **0.3.0** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fixes, 0.1.4 panel/migration fixes, 0.1.5 per-question reminders, 0.1.6/0.2.0 L2 catalog and automatic recall, 0.2.1 provenance display and Dreaming, 0.2.2 output-schema hotfix, 0.2.3 memory-formation improvements, 0.2.4 fixes for recall match display, recall-log clipping, trigger quality, and Dreaming planning, 0.2.5 on-demand recall gate, 0.2.6 recall diagnostics and related-term logging, and 0.3.0 context reliability):
 
 - Host, Web Client, and MCP components;
 - profile/L1 prompt sections and an L3 SOP skill provider;
@@ -357,6 +373,7 @@ Current version **0.2.6** (includes 0.1.1 A1–A9, 0.1.2 B1–B9, 0.1.3 audit fi
 - Provenance model and recall log, source/match display, safe Dreaming consolidation with background scheduling, `memex_dream`, and the panel **Sources** tab.
 - Distilled candidates carry evidence/triggers plus commit-ready JSON; reminders spell out the marker → distill → commit flow.
 - Related terms and threshold stored in `meta.recallLog`; `recall-trace.jsonl` records every candidate-hit recall decision, candidate scores, and near misses for later threshold tuning.
+- Matched snippets for search/auto-recall, post-compaction restore (single session, at most once per compaction), pinned session scope with project write protection, first-turn project L1/L3 SOP directory, strengthened `memex-memory` skill discipline, and a local-only runtime network gate.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full history (Chinese).
 

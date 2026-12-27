@@ -17,7 +17,7 @@
 
 ### 方式 A：从目录安装（推荐）
 
-1. 拿到发布包目录（例如 `memex-0.2.6/`，或从 tarball 解压）。
+1. 拿到发布包目录（例如 `memex-0.3.0/`，或从 tarball 解压）。
 2. 在 DSH 中打开 **Plugins** → **Add plugin**，选择该目录。
 3. 在 Plugins 列表确认 `memex` 行已启用。
 4. 新建一个会话；旧会话的工具列表可能不会刷新。
@@ -27,17 +27,17 @@
 在有 `plugin_manager` 工具的 DSH 会话中，传入该目录的**绝对路径**：
 
 ```text
-plugin_manager action="install_bundle" target="<绝对路径>/memex-0.2.6"
+plugin_manager action="install_bundle" target="<绝对路径>/memex-0.3.0"
 ```
 
 如果安装返回 `application: applied`，说明已生效。若返回 `incompatible-version`，检查 DSH 版本是否在 `engines.dsh` 范围内；不要跳过版本检查。
 
 ### 方式 C：tarball
 
-`release/memex-0.2.6.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
+`release/memex-0.3.0.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
 
 ```powershell
-tar -xzf memex-0.2.6.tgz
+tar -xzf memex-0.3.0.tgz
 ```
 
 然后按方式 A/B 安装解压出的 `package/` 目录。不要直接修改 profile 的 `package.json` 或 `cordis.patch.yml`。
@@ -83,6 +83,11 @@ memex_cleanup
 | `l2MaxBytes` | `30720` | L2 同 scope（fact + doc）字节上限 |
 | `projectMaxChars` | `8000` | project scope 内容字符上限 |
 | `workingCaptureSummary` | `false` | 是否把 assistant 文本脱敏截断后写入 working.summary |
+| `compactionRestore` | `true` | 压缩成功后下一次 pre-step 是否回注当前会话 `working.key_info` |
+| `compactionRestoreMaxChars` | `600` | 压缩恢复注入的 `key_info` 字符上限 |
+| `scopeGuard` | `true` | 固定会话首次绑定的 workspace/project；切目录后暂停项目级记忆并拒绝 project 写入 |
+| `projectContextIndex` | `true` | 父会话首轮是否注入当前项目 L1/L3 SOP 目录（不含正文） |
+| `projectContextIndexMaxChars` | `600` | 项目上下文目录字符上限 |
 | `stateRecordLimit` | `200` | `/state` 单页最大记录数 |
 | `stateWorkingLimit` | `20` | `/state` 单页最大 working 会话数 |
 | `stateAuditLimit` | `50` | `/state` 单页最大审计条数 |
@@ -114,6 +119,7 @@ memex_cleanup
 | `recallTraceMaxBytes` | `10485760` | `recall-trace.jsonl` 大小上限（字节；超过后轮转为 `.1`） |
 | `stateRecallLimit` | `20` | `/state` 默认返回最近召回条数 |
 | `sourceEvidenceChars` | `160` | 工具/面板单条证据 quote 截断字符数 |
+| `searchSnippetChars` | `240` | `memex_search` 每条结果摘要字符上限；命中在正文深处时展示命中附近片段 |
 | `dreamingEnabled` | `true` | 启用 Dreaming 子系统 |
 | `dreamingAutoRun` | `true` | 是否后台自动运行 Dreaming |
 | `dreamingMode` | `safe` | `safe` 自动应用安全子集；`suggest` 只建议 |

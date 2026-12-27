@@ -1,5 +1,15 @@
 # 变更记录
 
+## 0.3.0 — 2026-12-27（上下文可靠性：压缩恢复、项目作用域、命中片段、项目目录、Skill 纪律与 local-only 门禁）
+
+- **压缩后恢复（A1）**：监听 `session/event` 的成功 `compaction/end`，只给当前会话设置内存标记；下一次 `agent/pre-step`（父会话、`decision.kind==="enter"`、非 abort）注入一次当前会话的 `working.key_info`（先 `redactSecrets` 再截断到 `compactionRestoreMaxChars`，默认 600 字符；含数据声明与“当前用户请求优先”）。空 `key_info` 不注入；子 Agent 不注入；同一事件按 `event.seq` 去重，避免 resume/replay 重复；`session/disposed` 与 unload 清理标记。配置：`compactionRestore`（默认 true）、`compactionRestoreMaxChars`（600，clamp 100–2000）。
+- **会话作用域固定（A2）**：新增 `lib/scope.js`；父会话首次 pre-step 将 workspace/project 写入 `working` 的可选 `workspacePath/projectId/pinnedAt` 字段（旧 store 兼容，无 schema 变更）；当前目录与绑定项目不一致时，自动召回只用 global L2、跳过项目上下文、只通知一次，`memex_project` 与 project-scope 写入抛 `WORKSPACE_SCOPE_CHANGED`，global 读写仍可用。`scopeGuard:false` 退回跟随当前目录。`lib/reminder.js` 的 `resolveProjectIdentity` 移到 `scope.js` 并保持原导出。
+- **命中片段（A3）**：新增 `lib/snippet.js`（`matchedSnippet`）：脱敏、空白归一、定位原始查询/命中词并取命中前后窗口（约 2/3 前、1/3 后），标题/触发词-only 命中回退开头；`memex_search`（`searchSnippetChars` 默认 240）与自动召回摘要（`recallSnippetChars` 不变）改用命中窗口，长文档不再只显示开头。
+- **项目 SOP/L1 可见性（A4）**：新增 `lib/project-context.js`；父会话首轮注入当前项目 L1 规则与 L3 SOP 目录（标题/触发词/id，不含 SOP 正文；过滤 private/unverified/archived；≤`projectContextIndexMaxChars`，默认 600；无记录不注入；子 Agent 不注入）；目录只是导航，全文仍用 `memex_read(id)`。配置：`projectContextIndex`（默认 true）、`projectContextIndexMaxChars`（600，clamp 200–2000）。
+- **Skill 纪律（A5）**：`skills/memex-memory.md` 增加指令优先级链（system/developer > AGENTS.md > 当前用户 > 存储记忆）、活代码/测试验证、按需搜索判断、保存判断、更新/遗忘语义、压缩恢复与项目上下文使用说明。
+- **local-only 门禁（A6）**：新增 `scripts/check-local-only.mjs`（扫描 `index.js`、`lib/**`、`mcp/**`、`scripts/**` 的 `fetch`/`WebSocket`/网络模块/外链 URL；仅 `client.js` 同源面板 API 例外）与 `test/local-only.mjs`；运行时树 0 命中。
+- **测试与校验**：新增 `test/snippet.mjs`、`test/reliability.mjs`、`test/local-only.mjs`、`test/index-integration.mjs`（用最小 DSH peer stub 加载真实 `index.js` 覆盖 pre-step/compaction/scope/project 工具接线）；更新 `test/prestep.mjs` 源级接线断言、`scripts/run-tests.mjs`、`scripts/verify-runtime.mjs`（新增运行时文件）。**31 个隔离测试文件全部通过**（`node scripts/run-tests.mjs`）；`node scripts/verify-runtime.mjs` OK；`node scripts/check-local-only.mjs` 23 个运行时文件 0 命中。
+
 ## 0.2.6 — 2026-12-27（召回诊断：相关词、候选分数与阈值快照）
 
 - **召回相关词**：`autoRecall` 在 `meta.recallLog` 实际召回条目中补充 `priorityTerms`（当前用户消息 + `working.keyInfo` 的请求词，≤16）与 `minScore` 阈值；面板「来源」tab 显示“当前词 … · 阈值=…”。只存脱敏截断后的词，不存原始提问/上下文/正文。
