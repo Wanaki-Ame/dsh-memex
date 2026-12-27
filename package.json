@@ -32,6 +32,7 @@
     "skills",
     "locale",
     "scripts",
+    "docs",
     "icon.svg",
     "cordis.patch.yml",
     "README.md",

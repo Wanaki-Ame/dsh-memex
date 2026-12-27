@@ -61,41 +61,61 @@ memex_cleanup
 
 ## 4. 配置
 
-插件行 id 是 `memex`。常用配置：
+插件行 id 是 `memex`。以下为全部配置项与默认值（分主题列出；`~` 表示 `~/.dsh/memex`）。配置应通过 DSH 的配置编辑流程写入，不要直接手工改 profile 的 `cordis.patch.yml`。
+
+### 核心与存储
 
 | 键 | 默认 | 说明 |
 |---|---|---|
+| `enabled` | `true` | 是否启用 Memex |
 | `dataDir` | `""` → `~/.dsh/memex` | 本地 JSON 存储目录 |
-| `profileMaxChars` | `1500` | profile section 最大字符数 |
-| `l1MaxChars` | `3000` | L1 索引最大字符数（硬上限 5000） |
+| `profileMaxChars` | `1500` | 用户画像注入预算 |
+| `l1MaxChars` | `3000` | L1 索引预算（硬上限 5000） |
 | `l1MaxGrowth` | `20` | L1 单次净增上限 |
+| `l2MaxBytes` | `30720` | L2 同 scope（fact + doc）字节上限 |
+| `projectMaxChars` | `8000` | project scope 内容字符上限 |
+| `l3MaxLines` | `100` | 单条 L3 SOP 最大行数 |
+| `l3MaxChars` | `10240` | 单条 L3 SOP 最大字符数 |
+| `maxDocChars` | `200000` | 单条 doc 记录最大字符数 |
+| `maxReadChars` | `12000` | `memex_read` 默认返回的最大字符数 |
+| `searchMaxResults` | `20` | `memex_search` 默认最大返回条数 |
+| `staleDays` | `90` | `memex_cleanup` 过期判定天数 |
+| `auditRetention` | `10000` | 审计最多保留条数 |
+| `importMaxBytes` | `2097152` | 单个导入文件最大字节数 |
+| `lockTimeoutMs` | `3000` | 等待存储锁超时毫秒数 |
+| `lockStaleMs` | `600000` | 持有者进程仍存活时锁的最长保留毫秒数 |
+| `allowExternalExport` | `false` | 是否允许导出到 `dataDir/exports` 之外 |
+| `profileSectionOrder` | `0` | 用户画像 section order；0 自动 |
+| `indexSectionOrder` | `0` | L1 section order；0 自动 |
+
+### 证据、审批与安全
+
+| 键 | 默认 | 说明 |
+|---|---|---|
 | `requireEvidence` | `true` | distill 来源写入必须有 evidence |
-| `reminder` | 见下 | 记忆整理提醒：`enabled`、`onTurnEnd`、`remindersPerTurn`、`everySteps`、`minSteps`、`projects` |
-| `injectDirtyHint` | `true` | `memex_distill` 找到未提交候选时是否注入短提醒 |
 | `requireApprovalForProfile` | `true` | profile 写入是否审批 |
 | `profileApproval` | `host` | `host` 通过 `tools/pre-execute` 请求宿主审批；`arg` 仅要求 `approved=true`（非真实审批） |
 | `subagentWrites` | `false` | 子 Agent 是否允许写长期记忆 |
-| `staleDays` | `90` | cleanup 的过期阈值 |
-| `auditRetention` | `10000` | audit 保留条数 |
+
+### 工作记忆、压缩恢复与作用域（0.3.0）
+
+| 键 | 默认 | 说明 |
+|---|---|---|
 | `workingMaxChars` | `2000` | working 的 key_info/summary 单字段上限 |
 | `workingMaxSessions` | `50` | working 最多保留会话数 |
 | `workingTtlDays` | `30` | working 会话过期天数；0 表示不按时间清理 |
-| `l2MaxBytes` | `30720` | L2 同 scope（fact + doc）字节上限 |
-| `projectMaxChars` | `8000` | project scope 内容字符上限 |
 | `workingCaptureSummary` | `false` | 是否把 assistant 文本脱敏截断后写入 working.summary |
-| `compactionRestore` | `true` | 压缩成功后下一次 pre-step 是否回注当前会话 `working.key_info` |
+| `compactionRestore` | `true` | 压缩成功后下一次 pre-step 是否回注当前会话 `working.key_info`（单会话、每次压缩最多一次） |
 | `compactionRestoreMaxChars` | `600` | 压缩恢复注入的 `key_info` 字符上限 |
 | `scopeGuard` | `true` | 固定会话首次绑定的 workspace/project；切目录后暂停项目级记忆并拒绝 project 写入 |
 | `scopePinMaxSessions` | `1000` | 会话作用域绑定最多保留条数（独立于 working TTL；超出按 `pinnedAt` 淘汰最旧） |
 | `projectContextIndex` | `true` | 父会话首轮是否注入当前项目 L1/L3 SOP 目录（不含正文） |
 | `projectContextIndexMaxChars` | `600` | 项目上下文目录字符上限 |
-| `stateRecordLimit` | `200` | `/state` 单页最大记录数 |
-| `stateWorkingLimit` | `20` | `/state` 单页最大 working 会话数 |
-| `stateAuditLimit` | `50` | `/state` 单页最大审计条数 |
-| `importMaxBytes` | `2097152` | 单个导入文件最大字节数 |
-| `lockTimeoutMs` | `3000` | 等待存储锁超时 |
-| `lockStaleMs` | `600000` | 持有者进程仍存活时的锁最长保留 |
-| `allowExternalExport` | `false` | 是否允许导出到 `dataDir/exports` 之外 |
+
+### 自动召回、检索与诊断
+
+| 键 | 默认 | 说明 |
+|---|---|---|
 | `l2CatalogEnabled` | `true` | 是否在 prompt 注入 L2 目录（标题/触发词/id，不含正文） |
 | `l2CatalogMaxItems` | `12` | L2 目录最多条目数 |
 | `l2CatalogMaxChars` | `400` | L2 目录总字符预算 |
@@ -103,8 +123,8 @@ memex_cleanup
 | `l2CatalogIncludeId` | `true` | L2 目录是否带记录 id |
 | `recallEnabled` | `true` | 是否在 pre-step 自动召回可能相关的 L2 |
 | `recallMaxItems` | `3` | 单次自动召回最多条数 |
-| `recallMaxChars` | `600` | 单次自动召回块字符上限 |
-| `recallSnippetChars` | `120` | 每条召回摘要字符上限 |
+| `recallMaxChars` | `800` | 单次自动召回块字符上限（含来源/命中段） |
+| `recallSnippetChars` | `100` | 每条召回摘要字符上限 |
 | `recallMinScore` | `3` | 自动召回评分阈值 |
 | `recallContextChars` | `2000` | 自动召回使用的最近上下文最大字符数 |
 | `recallMaxPerTurn` | `2` | 每个用户问题最多自动召回注入次数 |
@@ -121,6 +141,14 @@ memex_cleanup
 | `stateRecallLimit` | `20` | `/state` 默认返回最近召回条数 |
 | `sourceEvidenceChars` | `160` | 工具/面板单条证据 quote 截断字符数 |
 | `searchSnippetChars` | `240` | `memex_search` 每条结果摘要字符上限；命中在正文深处时展示命中附近片段 |
+| `stateRecordLimit` | `200` | `/state` 单页最大记录数 |
+| `stateWorkingLimit` | `20` | `/state` 单页最大 working 会话数 |
+| `stateAuditLimit` | `50` | `/state` 单页最大审计条数 |
+
+### Dreaming
+
+| 键 | 默认 | 说明 |
+|---|---|---|
 | `dreamingEnabled` | `true` | 启用 Dreaming 子系统 |
 | `dreamingAutoRun` | `true` | 是否后台自动运行 Dreaming |
 | `dreamingMode` | `safe` | `safe` 自动应用安全子集；`suggest` 只建议 |
@@ -134,9 +162,6 @@ memex_cleanup
 | `dreamingPromoteMinRecalls` | `3` | 提升 L1 建议阈值 |
 | `dreamingLlmEnabled` | `false` | 可选 LLM Dreaming；首版关闭 |
 | `dreamLogLimit` | `20` | Dreaming 运行日志上限 |
-
-配置应通过 DSH 的配置编辑流程写入，不要直接手工改 profile 的 `cordis.patch.yml`。
-
 ### 记忆整理提醒
 
 默认开启，按 DSH `step` 计数：
@@ -175,6 +200,22 @@ reminder:
 - 卸载/停用：在 Plugins 中禁用 `memex` 行；如需清除数据，备份后删除 `~/.dsh/memex`。
 - 不要同时运行 GA 的 scheduler/L4 进程写同一批记忆；Memex 是唯一记忆权威。
 
+### GA 记忆导入（`memex_import`）
+
+如果曾使用 GenericAgent（GA），它的 `memory/` 目录通常包含 `global_mem_insight.txt`（L1 索引/规则）、`global_mem.txt`（L2 事实）、`*_sop.md`（场景 SOP）。`memex_import` 会把这些文件解析成 Memex 候选记录：
+
+- 默认 `dry_run=true`，只预览，不写入；确认后传 `dry_run=false`；
+- 自动跳过疑似密钥的行，不导入 `.py` 工具；
+- 不导入 L4 原始会话、scheduler 任务或 goal 状态。
+
+```text
+memex_import path="<GA memory 目录>" dry_run=true
+```
+
+### JSON 导出（`memex_export`）
+
+`memex_export` 把当前有效记录和用户画像导出为 JSON，默认写到 `<dataDir>/exports/memex-export-<timestamp>.json`，用于备份、审计或迁移；只导出 Memex 自己保存的记忆，不导出聊天记录。
+
 ## 6. 可视化记忆面板
 
 插件启用后，在任意会话的顶部标题栏操作区（agent preset、终端等标题栏动作附近）会出现 **记忆** 按钮。点击后打开面板：
@@ -182,6 +223,7 @@ reminder:
 - **记忆**：查看/编辑/新增/删除 L1/L2/L3/项目记忆，编辑或清空用户画像；
 - **状态**：查看记录数、预算、工作记忆、项目记忆、使用计数和最近审计；工作记忆 `summary` 以 Markdown 渲染，长内容可展开全部；
 - **提醒**：可视化编辑记忆整理提醒的全局设置和项目覆盖，保存或恢复插件默认；
+- **来源**：查看最近自动召回（含当前词、阈值与命中详情）、Dreaming 状态/试运行/立即整理/运行历史，以及召回日志；
 - 手动修改使用用户来源并写入审计；L1 预算、密钥扫描、画像长度等守卫仍然生效；
 - 面板读写 `/memex/api/*`，与 DSH 工具、MCP 服务共用同一个 `dataDir`。
 
@@ -189,7 +231,7 @@ reminder:
 
 ## 7. MCP 适配
 
-Memex 自带一个无额外依赖的 stdio MCP 服务，入口为 `mcp/cli.js`（安装后也可使用 `memex-mcp` 命令）。它暴露 13 个工具（不包含依赖 DSH 会话事件的 `memex_distill` / `memex_commit`），与 DSH 插件共享同一数据目录；支持 `--config <json>` / `MEMEX_CONFIG` 配置透传和 `MEMEX_KNOWN_TOOLS`。
+Memex 自带一个无额外依赖的 stdio MCP 服务，入口为 `mcp/cli.js`（安装后也可使用 `memex-mcp` 命令）。协议为 JSON-RPC 2.0 over stdio（newline-delimited）；暴露 13 个工具（不包含依赖 DSH 会话事件的 `memex_distill` / `memex_commit`），与 DSH 插件共享同一数据目录；支持 `--config <json>` / `MEMEX_CONFIG` 配置透传和 `MEMEX_KNOWN_TOOLS`。
 
 启动：
 
@@ -241,7 +283,7 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 
 这是预期行为。子 Agent 的工具会被限制，内核也会拒绝写路径；父 Agent 负责 `memex_patch`/`memex_commit`。需要放开时把 `subagentWrites` 设为 `true`，但不建议在生产中这样做。
 
-## 9. 已知限制（0.1.x）
+## 9. 已知限制（0.3.0）
 
 - 存储是单个本地 JSON 文件，不是数据库；写操作有文件锁与三路合并，支持跨进程交替读写，但不建议高并发同时写。
 - `memex_search` 是关键词检索，不是语义/向量检索。
@@ -249,6 +291,7 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 - Web 面板只在 DSH Web 会话内可用；headless/CLI 场景使用工具或 MCP。
 - `profileApproval` 默认 `host`，依赖宿主审批支持；`arg` 模式只是要求 `approved=true`，不是真实审批。
 - 真实父 Agent 的 `memex_commit` 工具调用、高并发同时写、session fork/replay 尚未做端到端验证。
+- 0.3.0 边界：压缩恢复标记在进程内存（压缩后、下一 pre-step 前重启会丢标记）；会话作用域只跟随本地 `workingDirectory.get(session)`，远程执行 host 的 cwd 未纳入；显式 `memex_search({scope:"project:<id>"})` / `memex_read(id)` 切目录后仍可用；项目目录只含导航信息不含 SOP 正文；`check-local-only.mjs` 是回归门禁不是安全沙箱；Repo Memory 不在 0.3.0 范围。详见 [docs/CONTEXT_RELIABILITY.md](docs/CONTEXT_RELIABILITY.md) 与 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
 ## 10. 发布/校验命令
 
@@ -256,7 +299,9 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 
 ```powershell
 node scripts/verify-runtime.mjs
+npm run check
 npm test
+node scripts/check-local-only.mjs
 npm pack --dry-run
 ```
 
@@ -266,4 +311,4 @@ npm pack --dry-run
 node scripts/package.mjs
 ```
 
-产物默认在当前仓库的 `release/` 下（`memex-0.2.6/` 与 `memex-0.2.6.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。
+产物默认在当前仓库的 `release/` 下（`memex-0.3.0/` 与 `memex-0.3.0.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。
