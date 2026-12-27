@@ -15,7 +15,7 @@ const tests = [
   'markdown.mjs', 'client.mjs', 'prompt.mjs', 'privacy.mjs', 'store.mjs', 'l1.mjs', 'visibility.mjs',
   'concurrency.mjs', 'process.mjs', 'approval.mjs', 'evidence.mjs', 'budget.mjs', 'secrets.mjs',
   'tool-schema.mjs', 'recall.mjs', 'recall-trace.mjs', 'catalog.mjs', 'prestep.mjs', 'provenance.mjs', 'dreaming.mjs',
-  'snippet.mjs',
+  'snippet.mjs', 'reliability.mjs', 'local-only.mjs', 'index-integration.mjs',
 ]
 for (const test of tests) {
   const file = path.join(testDir, test)

@@ -25,6 +25,27 @@ assert.ok(pre.includes('if (!child) {'))
 assert.match(pre, /return \{ \.\.\.decision, messages: \[\.\.\.\(decision\.messages \?\? \[\]\), \.\.\.extra\] \}/)
 assert.ok(!pre.includes('const message = createUserMessage({'))
 
+// 0.3.0 wiring: compaction restore, pinned project scope, and one-shot project
+// context notices are collected before recall and stay parent-session only.
+assert.ok(pre.includes('resolveSessionScope('))
+assert.ok(pre.includes('pendingCompactionRestores.delete(sessionId)'))
+assert.ok(pre.includes('buildCompactionRestoreNotice('))
+assert.ok(pre.includes('buildProjectContextNotice('))
+assert.ok(pre.includes('projectContextShown'))
+assert.ok(pre.includes('scopeMismatchNotified'))
+assert.ok(pre.includes("scope?.match ? (scope.pinned?.projectId || '') : ''"))
+assert.ok(pre.includes('childScope.current?.projectId'))
+assert.ok(pre.indexOf('pendingCompactionRestores.delete') < pre.indexOf('autoRecall('))
+assert.ok(pre.indexOf('buildProjectContextNotice') < pre.indexOf('autoRecall('))
+assert.ok(pre.indexOf('scopeMismatchNotified') < pre.indexOf('autoRecall('))
+assert.ok(source.includes("if (event.type === 'compaction/end')"))
+assert.ok(source.includes('isSuccessfulCompactionEvent(event)'))
+assert.ok(source.includes('pendingCompactionRestores.add(sessionId)'))
+assert.ok(source.includes("ctx.on('session/disposed'"))
+assert.ok(source.includes('pendingCompactionRestores.clear()'))
+assert.ok(source.includes('projectContextShown.clear()'))
+assert.ok(source.includes('scopeMismatchNotified.clear()'))
+
 // Recall state is reset per user turn and cleaned up on unload.
 assert.ok(source.includes("if (event.type === 'turn/start') recallState.delete(sessionId)"))
 assert.ok(source.includes('recallState.clear()'))

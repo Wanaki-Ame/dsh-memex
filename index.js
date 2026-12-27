@@ -9,10 +9,12 @@ import { registerWebApi } from './lib/web-api.js'
 import { buildPromptSections } from './lib/prompt.js'
 import { autoRecall } from './lib/recall.js'
 import { dreamIsDue, runDreaming } from './lib/dreaming.js'
+import { resolveSessionScope } from './lib/scope.js'
+import { buildCompactionRestoreNotice, isSuccessfulCompactionEvent } from './lib/compaction.js'
+import { buildProjectContextNotice } from './lib/project-context.js'
 import {
   buildReminderText,
   resolveEffectiveReminder,
-  resolveProjectIdentity,
   resolveReminderSettings,
   shouldRemindBySteps,
   shouldRemindOnTurnEnd,
@@ -64,6 +66,11 @@ export const Config = z.object({
   workingMaxSessions: z.number().default(50).description('working 最多保留的会话数；超过按更新时间裁剪。'),
   workingTtlDays: z.number().default(30).description('working 会话过期天数；0 表示不按时间清理。'),
   workingCaptureSummary: z.boolean().default(false).description('是否把 assistant 文本脱敏截断后写入 working.summary；默认关闭。'),
+  compactionRestore: z.boolean().default(true).description('压缩成功后在下一次 pre-step 注入当前会话 working.keyInfo（单会话、每次压缩最多一次）。'),
+  compactionRestoreMaxChars: z.number().default(600).description('压缩恢复注入的 keyInfo 字符上限（默认 600）。'),
+  scopeGuard: z.boolean().default(true).description('固定会话首次绑定的 workspace/project；会话中切换工作目录时暂停项目级记忆并拒绝 project 写入。'),
+  projectContextIndex: z.boolean().default(true).description('父会话首轮注入当前项目的 L1 规则与 L3 SOP 目录（不含正文）。'),
+  projectContextIndexMaxChars: z.number().default(600).description('项目上下文目录的字符上限（默认 600）。'),
   stateRecordLimit: z.number().default(200).description('/state 单页最大记录数。'),
   stateWorkingLimit: z.number().default(20).description('/state 单页最大 working 会话数。'),
   stateAuditLimit: z.number().default(50).description('/state 单页最大审计条数。'),
@@ -138,6 +145,10 @@ export function apply(ctx, raw) {
   const pendingSummaries = new Map()
   const pendingReminderMarks = new Map()
   const recallState = new Map()
+  const pendingCompactionRestores = new Set()
+  const seenCompactionSeq = new Map()
+  const scopeMismatchNotified = new Set()
+  const projectContextShown = new Map()
   let dreamingIdleTimer = null
   let dreamingStartupTimer = null
   let dreamingInFlight = false
@@ -317,50 +328,105 @@ export function apply(ctx, raw) {
 
   function reminderFor(session) {
     const settings = resolveReminderSettings(config, store)
-    const project = resolveProjectIdentity(ctx, session)
+    const scope = resolveSessionScope({
+      store,
+      ctx,
+      session,
+      scopeGuard: config.scopeGuard !== false,
+      pin: false,
+    })
+    const project = scope.pinned?.workspacePath ? scope.pinned : scope.current
     return resolveEffectiveReminder(settings, project)
+  }
+
+  function memexNotice(text, summary) {
+    return createUserMessage({
+      content: [{ type: 'text', text }],
+      source: { kind: 'memex', form: 'notice', summary },
+    })
   }
 
   ctx.on('agent/pre-step', async (payload, next) => {
     const decision = await next()
     if (!decision || decision.kind !== 'enter' || payload?.signal?.aborted) return decision
-    const sessionId = payload?.agent?.session?.id
+    const session = payload?.agent?.session
+    const sessionId = session?.id
     if (!sessionId) return decision
     const child = isChildAgent(payload?.agent)
     const state = child
       ? (store.peekWorking?.(sessionId) ?? { reminder: {} })
       : store.getWorking(sessionId)
     const extra = []
+    let scope = null
+    if (!child) {
+      scope = resolveSessionScope({
+        store,
+        ctx,
+        session,
+        scopeGuard: config.scopeGuard !== false,
+        pin: true,
+      })
+      if (scope.mismatch && !scopeMismatchNotified.has(sessionId)) {
+        scopeMismatchNotified.add(sessionId)
+        recallState.delete(sessionId)
+        extra.push(memexNotice(scope.notice, '项目范围已变化'))
+      }
+      if (config.compactionRestore !== false && pendingCompactionRestores.delete(sessionId)) {
+        const restored = buildCompactionRestoreNotice({
+          keyInfo: state.keyInfo,
+          maxChars: config.compactionRestoreMaxChars,
+        })
+        if (restored.text) extra.push(memexNotice(restored.text, '压缩后恢复工作记忆'))
+      }
+      if (config.projectContextIndex !== false && scope.match && scope.pinned?.projectId) {
+        if (projectContextShown.get(sessionId) !== scope.pinned.projectId) {
+          const context = buildProjectContextNotice(store, scope.pinned.projectId, {
+            maxChars: config.projectContextIndexMaxChars,
+          })
+          if (context.text) {
+            projectContextShown.set(sessionId, scope.pinned.projectId)
+            extra.push(memexNotice(context.text, '项目上下文目录'))
+          }
+        }
+      }
+    }
     if (config.recallEnabled && !(child && config.recallSkipChild)) {
-      const project = resolveProjectIdentity(ctx, payload?.agent?.session)
+      let projectId = ''
+      if (child) {
+        const childScope = resolveSessionScope({
+          store,
+          ctx,
+          session,
+          scopeGuard: config.scopeGuard !== false,
+          pin: false,
+        })
+        projectId = childScope.current?.projectId || ''
+      } else {
+        projectId = scope?.match ? (scope.pinned?.projectId || '') : ''
+      }
       const recalled = autoRecall({
         store,
         config,
-        session: payload?.agent?.session,
+        session,
         working: state,
         decision,
-        projectId: project.projectId,
+        projectId,
         state: recallState.get(sessionId),
         skip: child && config.recallSkipChild,
         child,
       })
       if (recalled.state) recallState.set(sessionId, recalled.state)
-      if (recalled.notice) {
-        extra.push(createUserMessage({
-          content: [{ type: 'text', text: recalled.notice.text }],
-          source: { kind: 'memex', form: 'notice', summary: '相关记忆' },
-        }))
-      }
+      if (recalled.notice) extra.push(memexNotice(recalled.notice.text, '相关记忆'))
     }
     if (!child) {
       if (config.injectDirtyHint && state.dirty && !state.hintShown) {
         store.markHintShown(sessionId)
-        extra.push(createUserMessage({
-          content: [{ type: 'text', text: '[Memex] 本会话有尚未提交的记忆候选。请审阅 memex_distill 返回的 candidates（已含 evidence 和触发词建议），用 memex_commit 提交；否则忽略本提示。' }],
-          source: { kind: 'memex', form: 'notice', summary: '未提交记忆' },
-        }))
+        extra.push(memexNotice(
+          '[Memex] 本会话有尚未提交的记忆候选。请审阅 memex_distill 返回的 candidates（已含 evidence 和触发词建议），用 memex_commit 提交；否则忽略本提示。',
+          '未提交记忆',
+        ))
       }
-      const effective = reminderFor(payload.agent.session)
+      const effective = reminderFor(session)
       const reminder = state.reminder ?? {}
       if ((!effective.enabled || !effective.onTurnEnd) && reminder.pendingTurnEnd) {
         store.updateReminder(sessionId, { pendingTurnEnd: false })
@@ -380,10 +446,7 @@ export function apply(ctx, raw) {
           turn: reminder.currentTurn ?? 0,
           countThisTurn: reason !== 'turn-end',
         })
-        extra.push(createUserMessage({
-          content: [{ type: 'text', text }],
-          source: { kind: 'memex', form: 'notice', summary: '记忆整理提醒' },
-        }))
+        extra.push(memexNotice(text, '记忆整理提醒'))
       }
     }
     if (extra.length === 0) return decision
@@ -412,6 +475,18 @@ export function apply(ctx, raw) {
     if (event.type === 'turn/start') recallState.delete(sessionId)
     if (event.type === 'turn/start') clearDreamingIdleTimer()
     if (isChildAgent({ session })) return
+    if (event.type === 'compaction/end') {
+      if (isSuccessfulCompactionEvent(event) && config.compactionRestore !== false) {
+        const seq = event.seq !== undefined && Number.isFinite(Number(event.seq)) ? Number(event.seq) : null
+        if (seq !== null) {
+          const previousSeq = seenCompactionSeq.get(sessionId)
+          if (previousSeq !== undefined && seq <= previousSeq) return
+          seenCompactionSeq.set(sessionId, seq)
+        }
+        pendingCompactionRestores.add(sessionId)
+      }
+      return
+    }
     if (event.type === 'turn/start') {
       store.updateReminder(sessionId, {
         currentTurn: Number(event.data?.turn) || 0,
@@ -459,6 +534,16 @@ export function apply(ctx, raw) {
     }
   })
 
+  ctx.on('session/disposed', session => {
+    const sessionId = session?.id
+    if (!sessionId) return
+    pendingCompactionRestores.delete(sessionId)
+    seenCompactionSeq.delete(sessionId)
+    scopeMismatchNotified.delete(sessionId)
+    projectContextShown.delete(sessionId)
+    recallState.delete(sessionId)
+  })
+
   ctx.effect(() => () => {
     for (const sessionId of [...summaryTimers.keys()]) {
       const timer = summaryTimers.get(sessionId)
@@ -467,6 +552,10 @@ export function apply(ctx, raw) {
     summaryTimers.clear()
     pendingReminderMarks.clear()
     recallState.clear()
+    pendingCompactionRestores.clear()
+    seenCompactionSeq.clear()
+    scopeMismatchNotified.clear()
+    projectContextShown.clear()
     clearDreamingIdleTimer()
     if (dreamingStartupTimer) {
       clearTimeout(dreamingStartupTimer)
