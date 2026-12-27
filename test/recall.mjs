@@ -195,6 +195,50 @@ assert.deepEqual(latestUserTexts({
   session: { snapshotEvents: () => [{ type: 'user/message', data: { message: { role: 'user', source: { kind: 'memex' }, content: [{ type: 'text', text: 'injected notice' }] } } }] },
 }), ['real question'])
 
+// Real DSH user/message events store the message directly under data (not
+// data.message), and DSH appends user-role injected context notices after the
+// human prompt (runtime-context, skill-catalog, time-context, memex). Those
+// injected notices must never replace the actual user request.
+const dshUserEvent = (text, kind = 'user') => ({
+  type: 'user/message',
+  data: { role: 'user', source: { kind }, content: [{ type: 'text', text }] },
+})
+const injectedMessages = [
+  latestUser('现在需要立即回滚部署'),
+  { role: 'user', source: { kind: 'runtime-context', form: 'snapshot' }, content: [{ type: 'text', text: 'Current working directory: wsA' }] },
+  { role: 'user', source: { kind: 'skill-catalog', form: 'catalog' }, content: [{ type: 'text', text: 'A skill is available' }] },
+  { role: 'user', source: { kind: 'time-context', form: 'snapshot' }, content: [{ type: 'text', text: 'Time sampled while preparing step' }] },
+  { role: 'user', source: { kind: 'memex', form: 'notice' }, content: [{ type: 'text', text: 'MEMEX notice' }] },
+]
+const dshEventSession = {
+  snapshotEvents: () => [
+    dshUserEvent('上一次的问题'),
+    dshUserEvent('现在需要立即回滚部署'),
+    dshUserEvent('Current working directory: wsB', 'runtime-context'),
+    dshUserEvent('MEMEX notice', 'memex'),
+  ],
+}
+assert.deepEqual(latestUserTexts({ messages: injectedMessages, session: dshEventSession }), ['现在需要立即回滚部署'])
+assert.deepEqual(latestUserTexts({ messages: [], session: dshEventSession }), ['现在需要立即回滚部署'])
+const injectedContextRecall = autoRecall({
+  store: rollbackStore,
+  config: rollbackConfig,
+  session: { snapshotEvents: () => [] },
+  working: { reminder: { currentTurn: 1 } },
+  projectId: '',
+  decision: { messages: injectedMessages },
+})
+assert.ok(injectedContextRecall.notice && injectedContextRecall.notice.text.includes('回滚流程'))
+const dshShapeRecall = autoRecall({
+  store: rollbackStore,
+  config: rollbackConfig,
+  session: dshEventSession,
+  working: { reminder: { currentTurn: 1 } },
+  projectId: '',
+  decision: { messages: [] },
+})
+assert.ok(dshShapeRecall.notice && dshShapeRecall.notice.text.includes('回滚流程'))
+
 // On-demand gate: an unrelated current request must not be recalled just
 // because older user/assistant context still mentions the memory topic.
 const staleMessages = [latestUser('上次我们讨论回滚部署'), latestUser('今天天气怎么样')]

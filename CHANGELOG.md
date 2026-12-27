@@ -17,6 +17,7 @@
 - **A2 边界明确**：显式 `memex_search({scope:"project:<id>"})` 与 `memex_read(id)` 作为显式取证入口不受 scopeGuard 限制（默认搜索仍隐藏项目记录，增加测试）；`scopeGuard` 仅跟随本地 `workingDirectory.get(session)`，DSH 远程执行 host cwd 暂未纳入——写入 README/README.en。
 - **A3 窗口方向修正**：`snippetWindow` 改为按 `limit-2-hitLen` 的约 **2/3 前置、1/3 后置**（与方案/README/注释一致；边角自动把空间让给另一侧）；`test/snippet.mjs` 增加 240 字符居中命中比例断言（前 156 / 后 79，含命中词）。
 - **A6 local-only 扫描补强**：`runtimeFiles` 递归遍历 `lib/**`、`mcp/**`、`scripts/**`（含嵌套目录）；新增 `undici`/`axios`/`got`/`node-fetch`/`superagent`/`ws` 导入与 `process.getBuiltinModule('node:https')` 等模式；`test/local-only.mjs` 增加嵌套 `lib/net/evil.js` 与新模式负向用例。仍只定位为回归门禁，不是安全沙箱。
+- **真实 DSH live 发现的召回上下文形态修复**：DSH 真实 `user/message` 事件把消息直接放在 `event.data`（没有 `data.message`），且 `runtime-context`/`skill-catalog`/`time-context`/`memex` 等 user-role 注入消息排在用户提示之后。此前 `latestUserTexts`/`buildRecallContext` 会把后置注入上下文当成最新用户文本，且 session 事件回退读不到 `data.message`；在压缩后、切目录等注入上下文变化时导致按需召回（含 mismatch 后的 global 回退）不触发。现只接受 `source.kind === 'user'`（或无 source 的兼容 fixture）的用户消息，并兼容 `event.data` 与 `event.data.message` 两种事件形态；`test/recall.mjs` 增加真实 DSH 形态、注入上下文与 global 回退召回用例。
 - **测试**：仍为 **31 个隔离测试文件**，新增断言全部通过；实现记录、README/README.en/INSTALL 与评价跟进同步。
 
 ## 0.2.6 — 2026-12-27（召回诊断：相关词、候选分数与阈值快照）
