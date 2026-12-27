@@ -10,6 +10,15 @@
 - **local-only 门禁（A6）**：新增 `scripts/check-local-only.mjs`（扫描 `index.js`、`lib/**`、`mcp/**`、`scripts/**` 的 `fetch`/`WebSocket`/网络模块/外链 URL；仅 `client.js` 同源面板 API 例外）与 `test/local-only.mjs`；运行时树 0 命中。
 - **测试与校验**：新增 `test/snippet.mjs`、`test/reliability.mjs`、`test/local-only.mjs`、`test/index-integration.mjs`（用最小 DSH peer stub 加载真实 `index.js` 覆盖 pre-step/compaction/scope/project 工具接线）；更新 `test/prestep.mjs` 源级接线断言、`scripts/run-tests.mjs`、`scripts/verify-runtime.mjs`（新增运行时文件）。**31 个隔离测试文件全部通过**（`node scripts/run-tests.mjs`）；`node scripts/verify-runtime.mjs` OK；`node scripts/check-local-only.mjs` 23 个运行时文件 0 命中。
 
+### 0.3.0 评价修复（2026-12-27）
+
+- **A1/A4 压缩后项目目录重注**：成功的 `compaction/end`（按 `event.seq` 新事件）清 `projectContextShown`；下一次 `agent/pre-step` 先注 `working.key_info` 恢复，再重注项目 L1/SOP 目录（不受 `compactionRestore:false` 影响，仍受 `projectContextIndex` 与 scope 匹配约束）；`test/index-integration.mjs` 断言恢复步有 2 条 notice（恢复 + 项目目录，不含 SOP 正文）且再次压缩可再次注入。
+- **A2 作用域绑定生命周期**：pin 从 `working` 迁到独立 `store.sessionScopes[sessionId]`（`workspacePath/projectId/pinnedAt/updatedAt`；旧 working pin 字段只读回退），不再随 working 30 天 TTL/50 会话容量裁剪；新增 `scopePinMaxSessions`（默认 1000，clamp 10–100000，按 `pinnedAt` 保留最新）。`test/reliability.mjs` 增加 working 过期裁剪后 pin 仍在、容量上限、既有 working 保留断言。
+- **A2 边界明确**：显式 `memex_search({scope:"project:<id>"})` 与 `memex_read(id)` 作为显式取证入口不受 scopeGuard 限制（默认搜索仍隐藏项目记录，增加测试）；`scopeGuard` 仅跟随本地 `workingDirectory.get(session)`，DSH 远程执行 host cwd 暂未纳入——写入 README/README.en。
+- **A3 窗口方向修正**：`snippetWindow` 改为按 `limit-2-hitLen` 的约 **2/3 前置、1/3 后置**（与方案/README/注释一致；边角自动把空间让给另一侧）；`test/snippet.mjs` 增加 240 字符居中命中比例断言（前 156 / 后 79，含命中词）。
+- **A6 local-only 扫描补强**：`runtimeFiles` 递归遍历 `lib/**`、`mcp/**`、`scripts/**`（含嵌套目录）；新增 `undici`/`axios`/`got`/`node-fetch`/`superagent`/`ws` 导入与 `process.getBuiltinModule('node:https')` 等模式；`test/local-only.mjs` 增加嵌套 `lib/net/evil.js` 与新模式负向用例。仍只定位为回归门禁，不是安全沙箱。
+- **测试**：仍为 **31 个隔离测试文件**，新增断言全部通过；实现记录、README/README.en/INSTALL 与评价跟进同步。
+
 ## 0.2.6 — 2026-12-27（召回诊断：相关词、候选分数与阈值快照）
 
 - **召回相关词**：`autoRecall` 在 `meta.recallLog` 实际召回条目中补充 `priorityTerms`（当前用户消息 + `working.keyInfo` 的请求词，≤16）与 `minScore` 阈值；面板「来源」tab 显示“当前词 … · 阈值=…”。只存脱敏截断后的词，不存原始提问/上下文/正文。

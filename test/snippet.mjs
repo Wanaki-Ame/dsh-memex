@@ -22,6 +22,19 @@ assert.ok(zh.length <= 180)
 assert.ok(!/[\r\n]/.test(zh))
 assert.ok(zh.startsWith('…') && zh.endsWith('…'))
 
+// Interior hits keep roughly 2/3 of the non-hit budget before the match and
+// 1/3 after it (the comment/docs promise ~2/3 before, not the reverse).
+const centered = matchedSnippet(`${'a'.repeat(1000)}HIT${'b'.repeat(1000)}`, { query: 'HIT', maxChars: 240 })
+const hitPos = centered.indexOf('HIT')
+const beforeHit = hitPos - 1
+const afterHit = centered.length - (hitPos + 3) - 1
+assert.equal(centered.length, 240)
+assert.equal(centered.startsWith('…'), true)
+assert.equal(centered.endsWith('…'), true)
+assert.ok(beforeHit >= 150 && beforeHit <= 162, `before=${beforeHit}`)
+assert.ok(afterHit >= 70 && afterHit <= 85, `after=${afterHit}`)
+assert.ok(beforeHit > afterHit * 1.7)
+
 const enDoc = `${'filler text '.repeat(800)}The rollback window must wait 72 hours. ${'more filler '.repeat(800)}`
 const en = matchedSnippet(enDoc, { query: 'how to check the rollback window', terms: ['rollback', 'window'], maxChars: 160 })
 assert.ok(en.includes('rollback window'))

@@ -25,6 +25,9 @@ for (const text of [
   "const net = require('net')",
   'const ws = new WebSocket(url)',
   'const endpoint = "http://127.0.0.1:9999/api"',
+  "import undici from 'undici'",
+  "const http = process.getBuiltinModule('node:https')",
+  "const mod = await import('node:http')",
 ]) {
   assert.ok(scanText(text).length > 0, `expected a hit for: ${text}`)
 }
@@ -38,6 +41,14 @@ try {
   fs.rmSync(path.join(dir, 'index.js'))
   fs.writeFileSync(path.join(dir, 'index.js'), 'export const ok = 1\n')
   assert.deepEqual(scanLocalOnly(dir).hits, [])
+
+  // Nested runtime modules are scanned recursively (not only top-level files).
+  fs.mkdirSync(path.join(dir, 'lib', 'net'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'lib', 'net', 'evil.js'), "export const r = await fetch('https://example.com')\n")
+  const nested = scanLocalOnly(dir)
+  assert.ok(nested.files.includes('lib/net/evil.js'))
+  assert.ok(nested.hits.some(hit => hit.file === 'lib/net/evil.js' && hit.pattern === 'fetch'))
+  assert.ok(nested.hits.some(hit => hit.file === 'lib/net/evil.js' && hit.pattern === 'external URL'))
 } finally {
   fs.rmSync(dir, { recursive: true, force: true })
 }

@@ -69,6 +69,7 @@ export const Config = z.object({
   compactionRestore: z.boolean().default(true).description('压缩成功后在下一次 pre-step 注入当前会话 working.keyInfo（单会话、每次压缩最多一次）。'),
   compactionRestoreMaxChars: z.number().default(600).description('压缩恢复注入的 keyInfo 字符上限（默认 600）。'),
   scopeGuard: z.boolean().default(true).description('固定会话首次绑定的 workspace/project；会话中切换工作目录时暂停项目级记忆并拒绝 project 写入。'),
+  scopePinMaxSessions: z.number().default(1000).description('会话作用域绑定最多保留条数（独立于 working TTL/容量；超过按 pinnedAt 淘汰最旧）。'),
   projectContextIndex: z.boolean().default(true).description('父会话首轮注入当前项目的 L1 规则与 L3 SOP 目录（不含正文）。'),
   projectContextIndexMaxChars: z.number().default(600).description('项目上下文目录的字符上限（默认 600）。'),
   stateRecordLimit: z.number().default(200).description('/state 单页最大记录数。'),
@@ -476,14 +477,20 @@ export function apply(ctx, raw) {
     if (event.type === 'turn/start') clearDreamingIdleTimer()
     if (isChildAgent({ session })) return
     if (event.type === 'compaction/end') {
-      if (isSuccessfulCompactionEvent(event) && config.compactionRestore !== false) {
+      if (isSuccessfulCompactionEvent(event)) {
         const seq = event.seq !== undefined && Number.isFinite(Number(event.seq)) ? Number(event.seq) : null
+        let fresh = true
         if (seq !== null) {
           const previousSeq = seenCompactionSeq.get(sessionId)
-          if (previousSeq !== undefined && seq <= previousSeq) return
-          seenCompactionSeq.set(sessionId, seq)
+          if (previousSeq !== undefined && seq <= previousSeq) fresh = false
+          else seenCompactionSeq.set(sessionId, seq)
         }
-        pendingCompactionRestores.add(sessionId)
+        if (fresh) {
+          if (config.compactionRestore !== false) pendingCompactionRestores.add(sessionId)
+          // The project directory is a one-shot notice; after compaction the old
+          // notice may be shadowed, so let the next parent pre-step re-inject it.
+          if (config.projectContextIndex !== false) projectContextShown.delete(sessionId)
+        }
       }
       return
     }

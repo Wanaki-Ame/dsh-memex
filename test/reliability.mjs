@@ -52,6 +52,9 @@ const defaults = resolveConfig({})
 assert.equal(defaults.compactionRestore, true)
 assert.equal(defaults.compactionRestoreMaxChars, 600)
 assert.equal(defaults.scopeGuard, true)
+assert.equal(defaults.scopePinMaxSessions, 1000)
+assert.equal(resolveConfig({ scopePinMaxSessions: 1 }).scopePinMaxSessions, 10)
+assert.equal(resolveConfig({ scopePinMaxSessions: 999999 }).scopePinMaxSessions, 100000)
 assert.equal(defaults.projectContextIndex, true)
 assert.equal(defaults.projectContextIndexMaxChars, 600)
 assert.equal(defaults.searchSnippetChars, 240)
@@ -95,6 +98,23 @@ try {
   assert.equal(storeReloaded.getPinnedScope('other-session'), null)
   assert.equal(storeReloaded.peekWorking('sess-pin').keyInfo, '')
 
+  // The pin is independent from working state: pruning/expiry of a stale,
+  // empty working entry must not forget the session-bound project.
+  store.ensureWorking('sess-pin')
+  const staleWork = store.peekWorking('sess-pin')
+  staleWork.reminder = {}
+  staleWork.updatedAt = ts - 31 * 86400000
+  assert.ok(store.pruneWorking().includes('sess-pin'))
+  assert.equal(store.data.working['sess-pin'], undefined)
+  assert.equal(store.getPinnedScope('sess-pin').workspacePath, wsA)
+
+  // The new dedicated map is bounded and keeps the most recent pins.
+  const capStore = new MemexStore(resolveConfig({ dataDir: path.join(root, 'scope-cap'), scopePinMaxSessions: 10 }), logger)
+  for (let index = 0; index < 12; index++) capStore.pinScope(`cap-${index}`, { workspacePath: wsA, projectId: projectIdA })
+  assert.equal(Object.keys(capStore.data.sessionScopes).length, 10)
+  assert.equal(capStore.getPinnedScope('cap-0'), null)
+  assert.ok(capStore.getPinnedScope('cap-11'))
+
   current = wsB
   const mismatch = resolveSessionScope({ store, ctx, session })
   assert.equal(mismatch.mismatch, true)
@@ -132,7 +152,8 @@ try {
   const setA = kKernel.project({ action: 'set', content: 'project A memory', path: wsA }, kExec)
   assert.equal(setA.ok, true)
   assert.equal(kKernel.project({ action: 'get' }, kExec).content, 'project A memory')
-  assert.equal(kKernel.patch({ layer: 'L2', kind: 'fact', content: 'project A fact', reason: 'test', evidence: [{ quote: 'x' }], scope: `project:${projectIdA}` }, kExec).ok, true)
+  const projectFact = kKernel.patch({ layer: 'L2', kind: 'fact', content: 'project A fact', reason: 'test', evidence: [{ quote: 'x' }], scope: `project:${projectIdA}` }, kExec)
+  assert.equal(projectFact.ok, true)
 
   kCurrent = wsB
   assert.throws(() => kKernel.project({ action: 'get' }, kExec), /WORKSPACE_SCOPE_CHANGED/)
@@ -141,6 +162,11 @@ try {
   assert.throws(() => kKernel.patch({ layer: 'L2', kind: 'fact', content: 'project B fact', reason: 'test', evidence: [{ quote: 'x' }], scope: `project:${projectIdB}` }, kExec), /WORKSPACE_SCOPE_CHANGED/)
   assert.equal(kKernel.patch({ layer: 'L2', kind: 'fact', content: 'global fact while moved', reason: 'test', evidence: [{ quote: 'x' }] }, kExec).ok, true)
   assert.equal(kKernel.search({ query: 'global fact while moved' }).results.length, 1)
+  // Explicit scope/id reads are an intentional escape hatch; default search
+  // still hides project records while the session is out of scope.
+  assert.ok(kKernel.search({ query: 'project A fact', scope: `project:${projectIdA}` }).results
+    .some(item => item.id === projectFact.id))
+  assert.equal(kKernel.search({ query: 'project A fact' }).results.some(item => item.scope === `project:${projectIdA}`), false)
   assert.equal(kKernel.read({ id: setA.memoryId }).content, 'project A memory')
 
   kCurrent = wsA

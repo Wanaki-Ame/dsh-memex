@@ -86,6 +86,7 @@ memex_cleanup
 | `compactionRestore` | `true` | 压缩成功后下一次 pre-step 是否回注当前会话 `working.key_info` |
 | `compactionRestoreMaxChars` | `600` | 压缩恢复注入的 `key_info` 字符上限 |
 | `scopeGuard` | `true` | 固定会话首次绑定的 workspace/project；切目录后暂停项目级记忆并拒绝 project 写入 |
+| `scopePinMaxSessions` | `1000` | 会话作用域绑定最多保留条数（独立于 working TTL；超出按 `pinnedAt` 淘汰最旧） |
 | `projectContextIndex` | `true` | 父会话首轮是否注入当前项目 L1/L3 SOP 目录（不含正文） |
 | `projectContextIndexMaxChars` | `600` | 项目上下文目录字符上限 |
 | `stateRecordLimit` | `200` | `/state` 单页最大记录数 |

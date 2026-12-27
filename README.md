@@ -25,7 +25,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 - **L2/L3 分层**：事实/文档按需检索；SOP 以 DSH skill 形式动态出现；工具引用指向已注册的 DSH tool。
 - **15 个记忆工具**：覆盖读取、检索、写入、提纯、项目记忆、清理、指标、来源展示、Dreaming 整理、导入和导出。
 - **来源与召回日志**：自动召回块显示来源与命中字段/分数；`memex_read`/`memex_search` 返回来源/证据/命中详情；`meta.recallLog` 记录最近召回（id/分数/命中词 + 当前请求词/阈值，不存上下文原文）；`dataDir/recall-trace.jsonl` 追加每次候选命中的召回判定（含低于阈值的近失候选、候选分数、相关词与阈值快照），供后续统一调参。
-- **命中片段与上下文可靠性（0.3.0）**：`memex_search` 与自动召回摘要围绕命中词截取（长文档命中后不再只显示开头）；上下文压缩成功后下一次 pre-step 仅对当前会话回注一次 `working.key_info`（脱敏、默认 ≤600 字符）；会话首次绑定项目，切换工作目录时项目级记忆暂停并拒绝 project 写入（`scopeGuard`）；父会话首轮注入当前项目 L1 规则与 L3 SOP 目录（不含正文）；`local-only` 静态门禁守住运行时不联网。
+- **命中片段与上下文可靠性（0.3.0）**：`memex_search` 与自动召回摘要围绕命中词截取（长文档命中后不再只显示开头）；上下文压缩成功后下一次 pre-step 仅对当前会话回注一次 `working.key_info`（脱敏、默认 ≤600 字符），并重新注入项目 L1/SOP 目录；会话首次绑定项目（独立于 working TTL），切换工作目录时项目级记忆暂停并拒绝 project 写入（`scopeGuard`）；父会话首轮注入当前项目 L1 规则与 L3 SOP 目录（不含正文）；`local-only` 静态门禁守住运行时不联网。
 - **Skill 纪律（0.3.0）**：`memex-memory` skill 内置指令优先级链（system/developer > AGENTS.md > 当前用户 > 存储记忆）、活代码/测试验证、按需搜索、保存与遗忘判断，避免过度搜索、临时指令长期化或照搬旧记忆。
 - **Dreaming 整理**：本地确定性整理 global L2：合并完全重复项、为空 triggers 补高区分度触发词，其余（近重复/冲突/过期/提升）只给建议；不删除、不改正文、不调用模型；支持空闲/启动后台运行与 `memex_dream` 手动运行。
 - **可落地的记忆形成流程**：回复中写一行 `事实:`/`规则:`/`决定:`/`SOP:` 等标记 → `memex_distill` 返回带 `evidence`、`triggers` 建议和可直接提交 candidates JSON → 审阅后 `memex_commit`；提醒和 dirty hint 不会自动写入。
@@ -45,7 +45,8 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 | `L2` | 环境事实、决策、长文档 | 按需 `memex_read` / `memex_search` |
 | `L3` | 场景 SOP（skill）、工具引用（tool_ref） | 按需加载 skill / 工具 |
 | `L4` | 会话历史 | 由 DSH session log 保存；Memex 不复制完整 L4，默认不保存 assistant 原文（可显式开启脱敏截断摘要） |
-| `working` | 当前任务约束、进度、摘要、会话绑定的项目 | 当前会话短期状态；默认单字段 ≤2000 字符、最多 50 会话、30 天 TTL；首次进入会话时绑定项目，压缩后可一次性回注 `key_info` |
+| `working` | 当前任务约束、进度、摘要 | 当前会话短期状态；默认单字段 ≤2000 字符、最多 50 会话、30 天 TTL；压缩后可一次性回注 `key_info` |
+| 会话作用域绑定 | 会话首次 pin 的 workspace/project（内部 `store.sessionScopes`） | 独立于 working TTL/容量；默认按 `pinnedAt` 保留最新 1000 个会话（`scopePinMaxSessions`）；旧 working pin 字段只读兼容 |
 
 ## 工作方式
 
@@ -187,6 +188,7 @@ MCP 客户端配置示例：
 | `compactionRestore` | `true` | 上下文压缩成功后下一次 pre-step 是否回注当前会话 `working.key_info`（单会话、每次压缩最多一次） |
 | `compactionRestoreMaxChars` | `600` | 压缩恢复注入的 `key_info` 字符上限 |
 | `scopeGuard` | `true` | 会话首次绑定的 workspace/project 是否固定；切目录后暂停项目级记忆并拒绝 project 写入 |
+| `scopePinMaxSessions` | `1000` | 会话作用域绑定最多保留条数（独立于 working TTL；超过按 `pinnedAt` 淘汰最旧） |
 | `projectContextIndex` | `true` | 父会话首轮是否注入当前项目 L1/L3 SOP 目录（不含正文） |
 | `projectContextIndexMaxChars` | `600` | 项目上下文目录字符上限 |
 | `stateRecordLimit` | `200` | `/state` 单页最大记录数 |
@@ -272,11 +274,11 @@ reminder:
 
 ### 上下文可靠性（0.3.0）
 
-- **压缩后恢复**：`session/event` 收到成功的 `compaction/end` 后，只给该会话记一个待恢复标记；下一次 `agent/pre-step` 若该会话有非空 `working.key_info`，注入一次恢复 notice（含数据声明与“当前用户请求优先”提示），随后清除标记。`key_info` 先脱敏再截断到 `compactionRestoreMaxChars`（默认 600 字符）；空 `key_info`、子 Agent、`compactionRestore:false` 不注入；每个成功压缩事件最多一次（同一会话多次压缩则每次各一次）。这是**单会话短期上下文**：不读取/写入 L1/L2/L3，不跨会话。DSH 在“压缩后、下一次 pre-step 前”重启会丢内存标记（`working` 仍在本地，可用 `memex_working get` 读取）。
-- **会话作用域固定**：父会话首次进入时把 workspace/project 写入 working 的 `workspacePath`/`projectId`/`pinnedAt`；之后当前工作目录与绑定项目不一致时，自动召回只使用 global L2、不注入项目上下文、不重复通知，`memex_project` 与 project-scope 写入抛 `WORKSPACE_SCOPE_CHANGED`，global 读写仍可用；需要切换项目请新开会话。`scopeGuard:false` 可退回“跟随当前目录”的旧行为。
-- **项目上下文目录**：父会话首次进入且有项目 L1 规则/L3 SOP 时，注入一条 ≤`projectContextIndexMaxChars`（默认 600 字符）的目录 notice（L1 规则摘要 + L3 SOP 标题/触发词/id，不含 SOP 正文；含数据声明）；private/unverified/archived 记录不出现；无项目记录不注入；子 Agent 不注入。目录只是导航，全文仍用 `memex_read(id)`，或 `memex_search({scope:"project:<id>"})` 检索。
+- **压缩后恢复**：`session/event` 收到成功的 `compaction/end` 后，只给该会话记一个待恢复标记并清理“项目目录已展示”记录；下一次 `agent/pre-step` 若该会话有非空 `working.key_info`，注入一次恢复 notice（含数据声明与“当前用户请求优先”提示），随后清除标记；同一步若项目仍匹配，会**重新注入项目上下文目录**（`projectContextIndex`，即使 `compactionRestore:false` 也会重注目录）。`key_info` 先脱敏再截断到 `compactionRestoreMaxChars`（默认 600 字符）；空 `key_info`、子 Agent、`compactionRestore:false` 不注入恢复；每个成功压缩事件最多一次（同一会话多次压缩则每次各一次；同 `seq` 重复事件去重）。这是**单会话短期上下文**：不读取/写入 L1/L2/L3，不跨会话。DSH 在“压缩后、下一次 pre-step 前”重启会丢内存标记（`working` 仍在本地，可用 `memex_working get` 读取）。
+- **会话作用域固定**：父会话首次进入时把 workspace/project 写入独立 map `store.sessionScopes[sessionId]`（`workspacePath/projectId/pinnedAt/updatedAt`，旧 0.3.0 开发的 working 字段仍可只读回退），不随 working 的 30 天 TTL 或最大会话数裁剪；该 map 默认按 `scopePinMaxSessions`（1000）保留最新项，超出按 `pinnedAt` 淘汰最旧。之后当前工作目录与绑定项目不一致时，自动召回只使用 global L2、不注入项目上下文、不重复通知，`memex_project` 与 project-scope 写入抛 `WORKSPACE_SCOPE_CHANGED`，global 读写仍可用；需要切换项目请新开会话。`scopeGuard:false` 可退回“跟随当前目录”的旧行为（并刷新绑定）。**边界**：显式 `memex_search({scope:"project:<id>"})` 与按 id 的 `memex_read` 是显式取证入口，切目录后仍可用；默认搜索仍不返回项目记录。scope 解析当前只跟随本地 `workingDirectory.get(session)`，DSH 远程执行 host（`workingDirectory.host(session)`）的 cwd 暂未纳入，远程 host 场景需新开会话或关闭 `scopeGuard`。
+- **项目上下文目录**：父会话首次进入且有项目 L1 规则/L3 SOP 时，注入一条 ≤`projectContextIndexMaxChars`（默认 600 字符）的目录 notice（L1 规则摘要 + L3 SOP 标题/触发词/id，不含 SOP 正文；含数据声明）；private/unverified/archived 记录不出现；无项目记录不注入；子 Agent 不注入。成功压缩后会清展示记录并在下一次 pre-step 重注（`scopeGuard` 不匹配时仍跳过，等回到绑定项目后再注）。目录只是导航，全文仍用 `memex_read(id)`，或 `memex_search({scope:"project:<id>"})` 检索。
 - **命中片段**：`memex_search` 与自动召回摘要不再固定取正文开头；先在正文中定位原始查询/命中词，再截取命中前后窗口（约 2/3 前置、1/3 后置），标题/触发词命中时回退为开头；摘要先经密钥脱敏并归一为单行，总长受 `searchSnippetChars`（默认 240）或 `recallSnippetChars` 限制。
-- **local-only 门禁**：`node scripts/check-local-only.mjs`（也是 `npm test` 的一项）扫描 `index.js`、`lib/**`、`mcp/**`、`scripts/**` 中的 `fetch`/`WebSocket`/网络模块/外链 URL；运行时必须 0 命中。浏览器面板 `client.js` 对同源 `/memex/api` 的 `fetch` 是唯一白名单例外。
+- **local-only 门禁**：`node scripts/check-local-only.mjs`（也是 `npm test` 的一项）**递归**扫描 `index.js`、`lib/**`、`mcp/**`、`scripts/**`（含嵌套目录）中的 `fetch`/`WebSocket`/网络模块（含 `undici`/`axios`/`ws` 等）/`process.getBuiltinModule` 网络内建/外链 URL；运行时必须 0 命中。浏览器面板 `client.js` 对同源 `/memex/api` 的 `fetch` 是唯一白名单例外。该门禁是**防误引入网络调用的回归检查**，不是安全沙箱，也不覆盖宿主提供的模型/LLM 服务调用。
 
 ### 来源展示与 Dreaming 整理
 

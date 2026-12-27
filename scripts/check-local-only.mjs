@@ -9,8 +9,9 @@ export const ALLOWED_FILES = ['client.js']
 export const NETWORK_PATTERNS = [
   { name: 'fetch', re: /\bfetch\s*\(/ },
   { name: 'WebSocket', re: /\bnew\s+WebSocket\b|\bWebSocket\s*\(/ },
-  { name: 'network import', re: /\b(?:from|import)\s*\(?\s*['"](?:node:)?(?:https?|http2|net|tls|dgram|dns)['"]/ },
-  { name: 'network require', re: /\brequire\s*\(\s*['"](?:node:)?(?:https?|http2|net|tls|dgram|dns)['"]\s*\)/ },
+  { name: 'network import', re: /\b(?:from|import)\s*\(?\s*['"](?:node:)?(?:https?|http2|net|tls|dgram|dns|undici|axios|got|node-fetch|superagent|ws)['"]/ },
+  { name: 'network require', re: /\brequire\s*\(\s*['"](?:node:)?(?:https?|http2|net|tls|dgram|dns|undici|axios|got|node-fetch|superagent|ws)['"]\s*\)/ },
+  { name: 'builtin network module', re: /\bprocess\.getBuiltinModule\s*\(\s*['"](?:node:)?(?:https?|http2|net|tls|dgram|dns)['"]/ },
   { name: 'external URL', re: /https?:\/\// },
 ]
 
@@ -24,16 +25,25 @@ function runtimeFiles(root) {
     files.push(relative)
   }
   add('index.js')
-  for (const dir of ['lib', 'mcp', 'scripts']) {
-    const fullDir = path.join(root, dir)
-    if (!fs.existsSync(fullDir)) continue
-    for (const name of fs.readdirSync(fullDir).sort()) {
-      if (!/\.(?:js|mjs)$/.test(name)) continue
+  const walk = (relativeDir) => {
+    const fullDir = path.join(root, relativeDir)
+    if (!fs.existsSync(fullDir)) return
+    const entries = fs.readdirSync(fullDir, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of entries) {
+      const relative = path.join(relativeDir, entry.name)
+      if (entry.isDirectory()) {
+        walk(relative)
+        continue
+      }
+      if (!entry.isFile()) continue
+      if (!/\.(?:js|mjs|cjs)$/.test(entry.name)) continue
       // The scanner itself necessarily contains the patterns it searches for.
-      if (dir === 'scripts' && name === 'check-local-only.mjs') continue
-      add(path.join(dir, name))
+      if (relative.replaceAll('\\', '/') === 'scripts/check-local-only.mjs') continue
+      add(relative)
     }
   }
+  for (const dir of ['lib', 'mcp', 'scripts']) walk(dir)
   return files
 }
 
