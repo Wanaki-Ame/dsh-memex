@@ -37,6 +37,7 @@ export const Config = z.object({
   importMaxBytes: z.number().default(2097152).description('单个导入文件最大字节数。'),
   maxReadChars: z.number().default(12000).description('memex_read 默认返回的最大字符数。'),
   searchMaxResults: z.number().default(20).description('memex_search 默认最大返回条数。'),
+  searchSnippetChars: z.number().default(240).description('memex_search 每条结果摘要字符上限；命中位于正文深处时展示命中附近窗口。'),
   staleDays: z.number().default(90).description('cleanup 判定过期的天数。'),
   reminder: z.object({
     enabled: z.boolean().default(true).description('是否启用记忆整理提醒。'),
