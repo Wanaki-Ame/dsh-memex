@@ -29,7 +29,7 @@ DSH 的会话日志能记住一次对话，但跨会话的经验需要有人整�
 | **项目上下文目录** | 项目 L1/SOP 不在全局 prompt/skill 中，模型看不到 | 父会话首轮注入项目 L1 规则摘要 + L3 SOP 标题/触发词/id（不含正文，默认 ≤600 字符）；压缩后重注；子 Agent 不注入 |
 | **命中片段** | 长文档命中的正文在深处，摘要只显示开头 | `memex_search` 与自动召回摘要围绕命中词截取（约 2/3 前、1/3 后）；默认 `searchSnippetChars=240`、`recallSnippetChars=100` |
 | **Skill 纪律** | 过度搜索、照搬旧记忆、把临时指令长期化 | `memex-memory` skill 明确指令优先级链、活代码/测试验证、按需搜索与保存/更新/遗忘判断 |
-| **local-only 门禁** | 防止运行时误引入网络依赖 | `check-local-only.mjs` 递归扫描 23 个运行时文件（0 命中）；`client.js` 同源面板 API 是唯一白名单 |
+| **local-only 门禁** | 防止运行时误引入网络依赖 | `check-local-only.mjs` 递归扫描 22 个运行时文件（0 命中）；`client.js` 同源面板 API 是唯一白名单 |
 
 > 0.3.0 还修复了真实 DSH 形态下的按需召回：只把真实用户消息（`source.kind === 'user'`）当作用户请求，排除 DSH 注入的 runtime-context/skill-catalog/time-context/memex 等 user-role 消息；`eventMessage()` 同时兼容真实 `event.data` 与测试 fixture。完整行为与边界见 [docs/CONTEXT_RELIABILITY.md](docs/CONTEXT_RELIABILITY.md)。
 
@@ -92,10 +92,11 @@ flowchart LR
 ### 验证（可选）
 
 ```bash
-npm test          # 31 个隔离测试文件（含 local-only 与真实入口集成测试）
 npm run check     # 运行时/依赖检查
 node scripts/check-local-only.mjs   # 递归扫描运行时网络调用（0 命中）
 ```
+
+> 测试脚本不随仓库或发布包分发；本地开发环境另运行 31 个隔离测试文件。
 
 ## 工具一览
 
@@ -145,7 +146,7 @@ node scripts/check-local-only.mjs   # 递归扫描运行时网络调用（0 命�
 
 ## 验证与基准摘要
 
-- **隔离测试**：31/31 个测试文件通过；`npm run check` 通过；local-only 扫描 23 个运行时文件 0 命中。
+- **隔离测试**：本地开发环境 31/31 个测试文件通过（测试脚本不随仓库/发布包分发）；`npm run check` 通过；local-only 扫描 22 个运行时文件 0 命中。
 - **真实 DSH live**：隔离 profile 与桌面 host 实机均通过（桌面 14/14 项检查：真实 `/compact` 后同时恢复 `key_info` 与项目目录；切目录后只召回 global 且 `memex_project` 抛 `WORKSPACE_SCOPE_CHANGED`；返回原目录恢复）。
 - **LoCoMo 全量（每模式 n=1,976）**：最终 0.3.0 与 0.2.6 逐题检索/自动召回指标完全一致（auto hit@3 `0.6275/0.6093/0.6387`，search hit@10 `0.8451/0.8462/0.8512`）；命中片段将 search 实际查询词覆盖提升至 `1.0000`，平均摘要 252 → `240.00` 字符。
 - 完整数字、弱项与 0.3.0 边界见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。

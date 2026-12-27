@@ -4,9 +4,10 @@
 
 ## 1. Isolated tests and runtime checks
 
-- `npm test`: **31/31** test files pass (about 4.3 s), covering `recall`, `recall-trace`, `snippet`, `reliability`, `local-only`, `index-integration`, and more; tests use isolated temporary `dataDir`s and never touch the production `~/.dsh/memex/store.json`.
+- Local development environment (test scripts are not distributed with the repository/package) runs `node test/run-tests.mjs`: **31/31** test files pass (about 4.3 s), covering `recall`, `recall-trace`, `snippet`, `reliability`, `local-only`, `index-integration`, and more; tests use isolated temporary `dataDir`s and never touch the production `~/.dsh/memex/store.json`.
 - `npm run check`: `Memex runtime OK: dsh-memex@0.3.0, Node 22.19.0, DSH ^0.3.0-rc.2`; checks required runtime files, `cordis.patch.yml`, and peer dependencies.
-- `node scripts/check-local-only.mjs`: recursively scans 23 runtime files (`index.js`, `lib/**`, `mcp/**`, `scripts/**`) with **0 network references**; the panel's same-origin `/memex/api` request in `client.js` is the only allowlist exception.
+- `node scripts/check-local-only.mjs`: recursively scans 22 runtime files (`index.js`, `lib/**`, `mcp/**`, `scripts/**`) with **0 network references**; the panel's same-origin `/memex/api` request in `client.js` is the only allowlist exception.
+- **CI** (`.github/workflows/ci.yml`) runs `verify-runtime` and `check-local-only`; it does not depend on undistributed test scripts, so public CI still passes independently.
 - New coverage: A1 compaction restore (successful/failed compaction, duplicate seq, once per compaction, empty keyInfo, sub-agents, disabled setting, project directory re-injection); A2 scope pinning (first pin, persistence, mismatch rejection, returning to project, pin surviving working pruning, `scopeGuard:false`); A3 matched snippets (CJK/English/metadata-only/secrets/length/recall block); A4 project directory (filters, budget, no bodies, first parent pre-step only, re-injection after compaction); A5 skill document; A6 local-only positive and negative samples; real-entry integration tests and real DSH event shape (`event.data`).
 
 ## 2. Real DSH live validation

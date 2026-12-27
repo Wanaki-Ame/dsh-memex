@@ -42,7 +42,7 @@ The six 0.3.0 enhancements (A1–A6) focus on context reliability: restore task 
 
 ## Local-only gate (A6)
 
-- `node scripts/check-local-only.mjs` (also part of `npm test`) **recursively** scans `index.js`, `lib/**`, `mcp/**`, and `scripts/**` (including nested directories) for `fetch`/`WebSocket`/network modules (`undici`/`axios`/`ws`, …)/`process.getBuiltinModule` network builtins/external URLs; runtime must report 0 hits.
+- `node scripts/check-local-only.mjs` (also run by CI) **recursively** scans `index.js`, `lib/**`, `mcp/**`, and `scripts/**` (including nested directories) for `fetch`/`WebSocket`/network modules (`undici`/`axios`/`ws`, …)/`process.getBuiltinModule` network builtins/external URLs; runtime must report 0 hits.
 - The browser panel's same-origin `/memex/api` `fetch` in `client.js` is the only allowlisted exception.
 - **Boundary**: this is a regression gate against accidental network calls, not a security sandbox, and it does not cover model/LLM service calls made by the host.
 

@@ -32,7 +32,7 @@ const required = [
   'index.js', 'client.js', 'lib/compaction.js', 'lib/config.js', 'lib/evidence.js', 'lib/kernel.js', 'lib/project-context.js', 'lib/prompt.js', 'lib/reminder.js', 'lib/scope.js', 'lib/snippet.js', 'lib/store.js', 'lib/tools.js', 'lib/util.js', 'lib/web-api.js',
   'mcp/cli.js', 'mcp/server.js', 'mcp/tools.js',
   'cordis.patch.yml', 'skills/memex-memory.md', 'locale/en.json', 'locale/zh.json', 'icon.svg',
-  'README.md', 'README.en.md', 'INSTALL.md', 'LICENSE', 'CHANGELOG.md', 'scripts/check-local-only.mjs', 'scripts/package.mjs', 'scripts/verify-runtime.mjs', 'scripts/run-tests.mjs',
+  'README.md', 'README.en.md', 'INSTALL.md', 'LICENSE', 'CHANGELOG.md', 'scripts/check-local-only.mjs', 'scripts/package.mjs', 'scripts/verify-runtime.mjs',
   'docs/CONTEXT_RELIABILITY.md', 'docs/CONTEXT_RELIABILITY.en.md',
   'docs/RECALL_AND_DREAMING.md', 'docs/RECALL_AND_DREAMING.en.md',
   'docs/VERIFICATION.md', 'docs/VERIFICATION.en.md',

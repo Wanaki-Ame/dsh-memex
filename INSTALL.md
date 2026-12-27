@@ -300,10 +300,11 @@ node <memex目录>\mcp\cli.js --data-dir <数据目录>
 ```powershell
 node scripts/verify-runtime.mjs
 npm run check
-npm test
 node scripts/check-local-only.mjs
 npm pack --dry-run
 ```
+
+> 测试脚本不随仓库/发布包分发；本地开发环境的 31 个隔离测试通过 `node test/run-tests.mjs` 运行（需存在本地 `test/` 目录）。
 
 生成可分发目录与 tarball：
 

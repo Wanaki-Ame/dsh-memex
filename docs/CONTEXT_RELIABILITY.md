@@ -42,7 +42,7 @@
 
 ## local-only 门禁（A6）
 
-- `node scripts/check-local-only.mjs`（也是 `npm test` 的一项）**递归**扫描 `index.js`、`lib/**`、`mcp/**`、`scripts/**`（含嵌套目录）中的 `fetch`/`WebSocket`/网络模块（含 `undici`/`axios`/`ws` 等）/`process.getBuiltinModule` 网络内建/外链 URL；运行时必须 0 命中。
+- `node scripts/check-local-only.mjs`（CI 也会运行）**递归**扫描 `index.js`、`lib/**`、`mcp/**`、`scripts/**`（含嵌套目录）中的 `fetch`/`WebSocket`/网络模块（含 `undici`/`axios`/`ws` 等）/`process.getBuiltinModule` 网络内建/外链 URL；运行时必须 0 命中。
 - 浏览器面板 `client.js` 对同源 `/memex/api` 的 `fetch` 是唯一白名单例外。
 - **边界**：这是防误引入网络调用的回归检查，不是安全沙箱，也不覆盖宿主提供的模型/LLM 服务调用。
 

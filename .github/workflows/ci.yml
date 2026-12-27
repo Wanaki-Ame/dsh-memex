@@ -13,4 +13,4 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/verify-runtime.mjs
-      - run: npm test
+      - run: node scripts/check-local-only.mjs

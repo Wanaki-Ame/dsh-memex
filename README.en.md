@@ -29,7 +29,7 @@ DSH session logs remember one conversation, but experience across sessions needs
 | **Project context directory** | Project L1/SOP records are not in the global prompt/skills | The first parent pre-step injects project L1 rule summaries plus L3 SOP titles/triggers/ids (no bodies, default ≤600 chars); re-injected after compaction; sub-agents excluded |
 | **Matched snippets** | Deep body matches in long documents show only the opening | `memex_search` and auto-recall snippets center on the matched term (roughly 2/3 before, 1/3 after); defaults `searchSnippetChars=240`, `recallSnippetChars=100` |
 | **Skill discipline** | Over-searching, copying stale memory, persisting one-off instructions | The `memex-memory` skill states the instruction precedence chain, live-code/test verification, on-demand search, and save/update/forget rules |
-| **Local-only gate** | Prevent accidental runtime network dependencies | `check-local-only.mjs` recursively scans 23 runtime files (0 hits); the panel's same-origin API in `client.js` is the only allowlisted exception |
+| **Local-only gate** | Prevent accidental runtime network dependencies | `check-local-only.mjs` recursively scans 22 runtime files (0 hits); the panel's same-origin API in `client.js` is the only allowlisted exception |
 
 > 0.3.0 also fixes on-demand recall for real DSH shapes: only real user messages (`source.kind === 'user'`) count as the user request, excluding DSH-injected runtime-context/skill-catalog/time-context/memex user-role messages; `eventMessage()` supports both real `event.data` and test fixtures. See [docs/CONTEXT_RELIABILITY.en.md](docs/CONTEXT_RELIABILITY.en.md) for full behavior and boundaries.
 
@@ -92,10 +92,11 @@ Memory does not grow automatically: only content that is **verified through tool
 ### Verification (optional)
 
 ```bash
-npm test          # 31 isolated test files (including local-only and real-entry integration)
 npm run check     # runtime/dependency checks
 node scripts/check-local-only.mjs   # recursive runtime network scan (0 hits)
 ```
+
+> Test scripts are not distributed with the repository or package; maintainers run the 31 isolated test files locally.
 
 ## Tools
 
@@ -145,7 +146,7 @@ See [INSTALL.md §4](INSTALL.md#4-配置) for the full grouped configuration tab
 
 ## Verification and benchmark summary
 
-- **Isolated tests**: 31/31 test files pass; `npm run check` passes; the local-only gate scans 23 runtime files with 0 hits.
+- **Isolated tests**: 31/31 test files pass in the local development environment (test scripts are not distributed with the repository/package); `npm run check` passes; the local-only gate scans 22 runtime files with 0 hits.
 - **Real DSH live**: passed in an isolated profile and on the desktop host (14/14 checks: real `/compact` restores `key_info` and re-injects the project directory; after a directory change only global L2 is recalled and `memex_project` raises `WORKSPACE_SCOPE_CHANGED`; returning restores project memory).
 - **LoCoMo full (n=1,976 per mode)**: final 0.3.0 and 0.2.6 are per-question identical for retrieval/auto-recall (auto hit@3 `0.6275/0.6093/0.6387`, search hit@10 `0.8451/0.8462/0.8512`); matched snippets raise actual query-term coverage to `1.0000` and lower average snippet length from 252 to `240.00` characters.
 - See [docs/VERIFICATION.en.md](docs/VERIFICATION.en.md) for full numbers, weak spots, and 0.3.0 boundaries.
