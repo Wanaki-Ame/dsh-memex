@@ -5,9 +5,10 @@
 ## 1. 隔离测试与运行时检查
 
 - 本地开发环境（测试脚本不随仓库/发布包分发）通过 `node test/run-tests.mjs` 运行：**31/31** 个测试文件通过（4.3s 左右），包含 `recall`、`recall-trace`、`snippet`、`reliability`、`local-only`、`index-integration` 等；测试使用隔离临时 `dataDir`，不触碰生产 `~/.dsh/memex/store.json`。
-- `npm run check`：`Memex runtime OK: dsh-memex@0.3.0, Node 22.19.0, DSH ^0.3.0-rc.2`；检查运行时必需文件、`cordis.patch.yml`、peer 依赖等。
+- `npm run check`：`Memex runtime OK: dsh-memex@0.3.1, Node 22.19.0, DSH ^0.3.0-rc.2`；检查运行时必需文件、`cordis.patch.yml`、peer 依赖等。
 - `node scripts/check-local-only.mjs`：递归扫描 22 个运行时文件（`index.js`、`lib/**`、`mcp/**`、`scripts/**`），**0 网络引用**；`client.js` 的 `/memex/api` 同源请求是唯一白名单例外。
 - **CI**（`.github/workflows/ci.yml`）运行 `verify-runtime` 与 `check-local-only`；不依赖未上传的测试脚本，因此公开仓库 CI 仍可独立通过。
+- **0.3.1 阈值调整**：基于 67 条 `recall-trace.jsonl` 记录，`recallMinScore` 默认值由 3 改为 14（详见 [RECALL_AND_DREAMING.md](RECALL_AND_DREAMING.md)）；本地测试与 `verify-runtime` 已复跑。
 - 测试覆盖新增：A1 压缩恢复（成功/失败压缩、重复 seq、每次压缩一次、空 keyInfo、子 Agent、关闭配置、项目目录重注）；A2 作用域固定（首次绑定、持久化、切目录拒绝、恢复目录、working 裁剪后 pin 仍在、`scopeGuard:false`）；A3 命中片段（CJK/英文/元数据-only/密钥/长度/召回块）；A4 项目目录（过滤、预算、无正文、仅父会话首轮、压缩后重注）；A5 Skill 文档；A6 local-only 正反向样本；真实入口集成测试与真实 DSH 事件形态（`event.data`）。
 
 ## 2. 真实 DSH live 验证

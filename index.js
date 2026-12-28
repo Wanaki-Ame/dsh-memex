@@ -87,7 +87,7 @@ export const Config = z.object({
   recallMaxItems: z.number().default(3).description('单次自动召回最多条数。'),
   recallMaxChars: z.number().default(600).description('单次自动召回块总字符上限。'),
   recallSnippetChars: z.number().default(120).description('自动召回每条摘要字符上限。'),
-  recallMinScore: z.number().default(3).description('自动召回命中分数阈值。'),
+  recallMinScore: z.number().default(14).description('自动召回命中分数阈值（0.3.1 起默认 14；基于 recall-trace 数据调整）。'),
   recallContextChars: z.number().default(2000).description('自动召回使用的最近上下文最大字符数。'),
   recallMaxPerTurn: z.number().default(2).description('每个用户问题最多自动召回注入次数。'),
   recallSkipChild: z.boolean().default(false).description('是否跳过子 Agent 的自动召回。'),

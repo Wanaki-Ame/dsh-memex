@@ -17,7 +17,7 @@
 
 ### 方式 A：从目录安装（推荐）
 
-1. 拿到发布包目录（例如 `memex-0.3.0/`，或从 tarball 解压）。
+1. 拿到发布包目录（例如 `memex-0.3.1/`，或从 tarball 解压）。
 2. 在 DSH 中打开 **Plugins** → **Add plugin**，选择该目录。
 3. 在 Plugins 列表确认 `memex` 行已启用。
 4. 新建一个会话；旧会话的工具列表可能不会刷新。
@@ -27,17 +27,17 @@
 在有 `plugin_manager` 工具的 DSH 会话中，传入该目录的**绝对路径**：
 
 ```text
-plugin_manager action="install_bundle" target="<绝对路径>/memex-0.3.0"
+plugin_manager action="install_bundle" target="<绝对路径>/memex-0.3.1"
 ```
 
 如果安装返回 `application: applied`，说明已生效。若返回 `incompatible-version`，检查 DSH 版本是否在 `engines.dsh` 范围内；不要跳过版本检查。
 
 ### 方式 C：tarball
 
-`release/memex-0.3.0.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
+`release/memex-0.3.1.tgz` 是 `npm pack` 产物。当前 DSH 的本地插件安装以目录为目标，建议先解压：
 
 ```powershell
-tar -xzf memex-0.3.0.tgz
+tar -xzf memex-0.3.1.tgz
 ```
 
 然后按方式 A/B 安装解压出的 `package/` 目录。不要直接修改 profile 的 `package.json` 或 `cordis.patch.yml`。
@@ -125,7 +125,7 @@ memex_cleanup
 | `recallMaxItems` | `3` | 单次自动召回最多条数 |
 | `recallMaxChars` | `800` | 单次自动召回块字符上限（含来源/命中段） |
 | `recallSnippetChars` | `100` | 每条召回摘要字符上限 |
-| `recallMinScore` | `3` | 自动召回评分阈值 |
+| `recallMinScore` | `14` | 自动召回评分阈值（0.3.1 起默认 14；基于 recall-trace 数据调整） |
 | `recallContextChars` | `2000` | 自动召回使用的最近上下文最大字符数 |
 | `recallMaxPerTurn` | `2` | 每个用户问题最多自动召回注入次数 |
 | `recallSkipChild` | `false` | 是否跳过子 Agent 自动召回 |
@@ -312,4 +312,4 @@ npm pack --dry-run
 node scripts/package.mjs
 ```
 
-产物默认在当前仓库的 `release/` 下（`memex-0.3.0/` 与 `memex-0.3.0.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。
+产物默认在当前仓库的 `release/` 下（`memex-0.3.1/` 与 `memex-0.3.1.tgz`）；可用 `MEMEX_RELEASE_DIR` 指定输出目录。

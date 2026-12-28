@@ -54,6 +54,14 @@ A separate prompt section, `memex-l2-catalog`: lists global, active, non-private
 - File size is capped at 10 MiB by default (`recallTraceMaxBytes=10485760`), rotating to `recall-trace.jsonl.1`; set `recallTraceEnabled:false` to disable.
 - After running for a while, aggregate by `outcome`, `priorityScore`, `minScore`, `priorityByField`, etc. to choose thresholds.
 
+### Threshold update (0.3.1)
+
+- **Data**: 67 records in `recall-trace.jsonl` from 2026-12-27 16:00 to 2026-12-28 19:35 (`injected` 9, `below_threshold` 7, `no_selection` 51); all snapshots had `minScore=3`, `maxItems=3`, `maxPerTurn=2`, `maxChars=600`, `contextChars=2000`.
+- **Score distribution**: below-threshold near misses scored 1–2. Among selected hits, the generic term “测试” (user messages “测试” or “不是测试脚本不上传的吗”) scored only 7–13 (A1 memory 7, LoCoMo memory 13); confirmed relevant hits scored at least 16 (“locomo 复跑” 16; “/compact …” 19/22; “recall-trace…” 41/45/51/95). No samples scored 3–5 or 14–15.
+- **Change**: default `recallMinScore` changed from 3 to **14** (both `lib/config.js` DEFAULTS and `index.js` Config schema); `recallMaxItems`/`recallMaxPerTurn`/`recallMaxChars`/`recallContextChars` unchanged.
+- **Replay on recorded trace**: injection events 9→**4**, injected items 13→**7**; all five removed events were generic “测试” false hits; the four relevant events (`/compact`, `locomo 复跑`, `recall-trace` query) remain.
+- **Trade-offs and limits**: only 3 sessions and 5 distinct user requests, including test/long-loop sessions. A single technical term such as “schema” (13) no longer triggers auto-recall by itself, while strong terms such as `MemoraX`/`LoCoMo`/`dsh-memex` still score 14–16. Keep collecting trace and revisit; override the default with `recallMinScore`.
+
 ## Dreaming consolidation
 
 - **Scope**: only `L2 + global + active + non-private + non-unverified`. In `safe` mode it automatically:
@@ -74,7 +82,7 @@ See [INSTALL.md](../INSTALL.md#4-配置) for the full configuration table (Chine
 | `recallMaxItems` | `3` | Max items per recall |
 | `recallMaxChars` | `800` | Character budget per recall block |
 | `recallSnippetChars` | `100` | Max characters per recall snippet |
-| `recallMinScore` | `3` | Recall score threshold |
+| `recallMinScore` | `14` | Recall score threshold (default 14 since 0.3.1) |
 | `recallContextChars` | `2000` | Max characters of recent context used for recall |
 | `recallMaxPerTurn` | `2` | Max injections per user question |
 | `recallLogEnabled` / `recallLogLimit` | `true` / `100` | Recall log switch / limit |

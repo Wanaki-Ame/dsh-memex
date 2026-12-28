@@ -4,11 +4,13 @@
 
 > 给 DeepSeek Harness 的长期记忆与自进化插件
 
-**当前版本：v0.3.0** · 适配 DSH `^0.3.0-rc.2` · MIT License
+**当前版本：v0.3.1** · 适配 DSH `^0.3.0-rc.2` · MIT License
 
 Memex 让 DSH Agent 不再从零开始。它把一次任务中真正可复用的经验，在可校验证据支持时沉淀为长期记忆，并在下一次会话中自动带回——不是简单聊天记录，而是一套有分层、有预算、有审计的记忆系统。
 
 > **0.3.0 主题：上下文可靠性。** 补齐压缩后恢复、会话作用域固定、项目 L1/SOP 目录、命中片段、Skill 纪律与 local-only 门禁，并修复真实 DSH 用户消息形态下的按需召回。已通过 31 个隔离测试、隔离真实 DSH live 与桌面实机 host live 验证。
+
+> **0.3.1 阈值调整：** 根据 0.3.0 的 `recall-trace.jsonl`（67 条）将 `recallMinScore` 默认值由 3 调整为 **14**，过滤“测试”等泛词误召回并保留相关召回；详见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/RECALL_AND_DREAMING.md](docs/RECALL_AND_DREAMING.md)。
 
 ## 为什么需要 Memex
 
@@ -135,7 +137,7 @@ node scripts/check-local-only.mjs   # 递归扫描运行时网络调用（0 命�
 |---|---|---|
 | `dataDir` | `~/.dsh/memex` | 本地 JSON 存储目录 |
 | `profileMaxChars` / `l1MaxChars` | `1500` / `3000` | 用户画像 / L1 索引预算（L1 硬上限 5000） |
-| `recallEnabled` / `recallMinScore` | `true` / `3` | 自动召回开关与评分阈值 |
+| `recallEnabled` / `recallMinScore` | `true` / `14` | 自动召回开关与评分阈值（0.3.1 起默认 14） |
 | `recallMaxItems` / `recallMaxChars` | `3` / `800` | 单次召回条数 / 块字符上限 |
 | `compactionRestore` / `compactionRestoreMaxChars` | `true` / `600` | 压缩后恢复开关 / `key_info` 上限 |
 | `scopeGuard` / `scopePinMaxSessions` | `true` / `1000` | 会话作用域固定开关 / 绑定保留上限 |
@@ -164,7 +166,7 @@ node scripts/check-local-only.mjs   # 递归扫描运行时网络调用（0 命�
 
 ## 版本
 
-当前版本 **0.3.0**。相较 0.2.6，0.3.0 聚焦上下文可靠性（A1–A6），并修复真实 DSH 用户消息形态下的按需召回；0.2.x 已提供 L2 目录、按需自动召回、来源/召回日志与诊断 trace、Dreaming 整理、证据/守卫、记忆面板、提醒、MCP 与 GA 导入导出等能力。更早历史见 [CHANGELOG.md](CHANGELOG.md)。
+当前版本 **0.3.1**。0.3.1 根据 0.3.0 的召回诊断数据将 `recallMinScore` 默认值 3→14；相较 0.2.6，0.3.0 聚焦上下文可靠性（A1–A6），并修复真实 DSH 用户消息形态下的按需召回；0.2.x 已提供 L2 目录、按需自动召回、来源/召回日志与诊断 trace、Dreaming 整理、证据/守卫、记忆面板、提醒、MCP 与 GA 导入导出等能力。更早历史见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 文档与反馈
 

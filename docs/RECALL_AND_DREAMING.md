@@ -54,6 +54,14 @@
 - 文件默认上限 10 MiB（`recallTraceMaxBytes=10485760`），超过后轮转为 `recall-trace.jsonl.1`；`recallTraceEnabled:false` 可关闭。
 - 运行一段时间后可按 `outcome`、`priorityScore`、`minScore`、`priorityByField` 等聚合分析再统一制定阈值。
 
+### 阈值调整（0.3.1）
+
+- **数据**：2026-12-27 16:00 至 2026-12-28 19:35 的 `recall-trace.jsonl` 共 **67 条**（`injected` 9、`below_threshold` 7、`no_selection` 51），阈值快照均为 `minScore=3`、`maxItems=3`、`maxPerTurn=2`、`maxChars=600`、`contextChars=2000`。
+- **分数分布**：低于阈值的近失 `priorityScore` 为 1–2；被实际选中的命中里，泛词「测试」（用户消息为“测试”或“不是测试脚本不上传的吗”）只拿到 7–13 分（A1 记忆 7、LoCoMo 记忆 13）；确认相关的命中最低 16 分（“locomo 复跑” 16；“/compact …” 19/22；“recall-trace…” 41/45/51/95）。3–5 分与 14–15 分无样本。
+- **调整**：`recallMinScore` 默认值由 3 调为 **14**（`lib/config.js` DEFAULTS 与 `index.js` Config schema 同步）；`recallMaxItems`/`recallMaxPerTurn`/`recallMaxChars`/`recallContextChars` 未改。
+- **按历史 trace 回放**：注入事件 9→**4**、注入条数 13→**7**；被移除的 5 个事件均为泛词“测试”误命中；`/compact`、`locomo 复跑`、`recall-trace` 查询 4 个相关事件保留。
+- **代价与限制**：样本仅 3 个会话、5 个不同用户请求，且包含测试/长循环会话；单技术词查询（如仅 “schema” 13 分）会不再触发自动召回，`MemoraX`/`LoCoMo`/`dsh-memex` 等强词仍可达 14–16 分。后续继续积累 trace 再评估；可单独用 `recallMinScore` 覆盖默认值。
+
 ## Dreaming 整理
 
 - **范围**：只处理 `L2 + global + active + 非 private + 非 unverified`。`safe` 模式自动：
@@ -74,7 +82,7 @@
 | `recallMaxItems` | `3` | 单次召回最多条数 |
 | `recallMaxChars` | `800` | 单次召回块字符上限 |
 | `recallSnippetChars` | `100` | 每条召回摘要字符上限 |
-| `recallMinScore` | `3` | 召回评分阈值 |
+| `recallMinScore` | `14` | 召回评分阈值（0.3.1 起默认 14） |
 | `recallContextChars` | `2000` | 自动召回使用的最近上下文最大字符数 |
 | `recallMaxPerTurn` | `2` | 每个用户问题最多注入次数 |
 | `recallLogEnabled` / `recallLogLimit` | `true` / `100` | 最近召回日志开关/上限 |

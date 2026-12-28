@@ -1,5 +1,14 @@
 # 变更记录
 
+## 0.3.1 — 2026-12-28（召回阈值调整：`recallMinScore` 3 → 14）
+
+- **依据**：`recall-trace.jsonl` 67 条（2026-12-27 16:00–2026-12-28 19:35，3 个会话；`injected` 9、`below_threshold` 7、`no_selection` 51）与 `meta.recallLog` 20 条。全部快照为 `minScore=3,maxItems=3,maxPerTurn=2,maxChars=600,contextChars=2000`。
+- **分数带**：近失 `priorityScore` 1–2；泛词「测试」达标但误命中 7–13（A1 记忆 7、LoCoMo 记忆 13）；确认相关命中 16–95（`/compact` 测试 19/22、`locomo 复跑` 16、`recall-trace` 查询 41/45/51/95）；3–5 与 14–15 无样本。
+- **调整**：默认 `recallMinScore` 从 3 调到 **14**（`lib/config.js` DEFAULTS 与 `index.js` Config schema 同步）；其余召回阈值不变。
+- **回放效果**：按历史 trace 重放，注入事件 9→4、注入条数 13→7；被过滤的 5 个事件均为“测试”泛词误命中，4 个相关事件全部保留。
+- **限制**：样本仍少（3 会话、5 个不同用户请求）且含测试/长循环会话；单技术词（如仅 `schema`，13 分）不再自动召回；`MemoraX`/`LoCoMo`/`dsh-memex` 等强词仍可达 14–16 分。后续继续积累 trace 再评估。
+- **验证**：本地 `node test/run-tests.mjs` **31/31** 通过（含更新后的默认阈值断言）；`verify-runtime` OK；`check-local-only` 22 个运行时文件 0 命中。
+
 ## 0.3.0 — 2026-12-27（上下文可靠性：压缩恢复、项目作用域、命中片段、项目目录、Skill 纪律与 local-only 门禁）
 
 - **压缩后恢复（A1）**：监听 `session/event` 的成功 `compaction/end`，只给当前会话设置内存标记；下一次 `agent/pre-step`（父会话、`decision.kind==="enter"`、非 abort）注入一次当前会话的 `working.key_info`（先 `redactSecrets` 再截断到 `compactionRestoreMaxChars`，默认 600 字符；含数据声明与“当前用户请求优先”）。空 `key_info` 不注入；子 Agent 不注入；同一事件按 `event.seq` 去重，避免 resume/replay 重复；`session/disposed` 与 unload 清理标记。配置：`compactionRestore`（默认 true）、`compactionRestoreMaxChars`（600，clamp 100–2000）。
