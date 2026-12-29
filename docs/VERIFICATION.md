@@ -1,20 +1,22 @@
-# 验证、基准与兼容性限制（0.3.0）
+# 验证、基准与兼容性限制（0.3.0，含 0.3.2 兼容更新）
 
 > 返回 [README](../README.md) · 0.3.0 行为细节见 [CONTEXT_RELIABILITY.md](CONTEXT_RELIABILITY.md) · 自动召回/来源/Dreaming 见 [RECALL_AND_DREAMING.md](RECALL_AND_DREAMING.md)
 
 ## 1. 隔离测试与运行时检查
 
 - 本地开发环境（测试脚本不随仓库/发布包分发）通过 `node test/run-tests.mjs` 运行：**31/31** 个测试文件通过（4.3s 左右），包含 `recall`、`recall-trace`、`snippet`、`reliability`、`local-only`、`index-integration` 等；测试使用隔离临时 `dataDir`，不触碰生产 `~/.dsh/memex/store.json`。
-- `npm run check`：`Memex runtime OK: dsh-memex@0.3.1, Node 22.19.0, DSH ^0.3.0-rc.2`；检查运行时必需文件、`cordis.patch.yml`、peer 依赖等。
+- `npm run check`：`Memex runtime OK: dsh-memex@0.3.2, Node 22.19.0, DSH >=0.3.0-rc.2 <0.4.0-0 || ^0.4.0-rc.1`；检查运行时必需文件、`cordis.patch.yml`、peer 依赖等。
 - `node scripts/check-local-only.mjs`：递归扫描 22 个运行时文件（`index.js`、`lib/**`、`mcp/**`、`scripts/**`），**0 网络引用**；`client.js` 的 `/memex/api` 同源请求是唯一白名单例外。
 - **CI**（`.github/workflows/ci.yml`）运行 `verify-runtime` 与 `check-local-only`；不依赖未上传的测试脚本，因此公开仓库 CI 仍可独立通过。
 - **0.3.1 阈值调整**：基于 67 条 `recall-trace.jsonl` 记录，`recallMinScore` 默认值由 3 改为 14（详见 [RECALL_AND_DREAMING.md](RECALL_AND_DREAMING.md)）；本地测试与 `verify-runtime` 已复跑。
+- **0.3.2 DSH 0.4 兼容更新**：`engines.dsh` 与 host peer 范围扩为 `>=0.3.0-rc.2 <0.4.0-0 || ^0.4.0-rc.1`，保留 0.3.x 并支持 0.4.0-rc.1；运行时逻辑未改。`verify-runtime`、`check-local-only` 与 31/31 隔离测试均复跑通过。
 - 测试覆盖新增：A1 压缩恢复（成功/失败压缩、重复 seq、每次压缩一次、空 keyInfo、子 Agent、关闭配置、项目目录重注）；A2 作用域固定（首次绑定、持久化、切目录拒绝、恢复目录、working 裁剪后 pin 仍在、`scopeGuard:false`）；A3 命中片段（CJK/英文/元数据-only/密钥/长度/召回块）；A4 项目目录（过滤、预算、无正文、仅父会话首轮、压缩后重注）；A5 Skill 文档；A6 local-only 正反向样本；真实入口集成测试与真实 DSH 事件形态（`event.data`）。
 
 ## 2. 真实 DSH live 验证
 
 - **隔离 profile live（2026-12-27 19:40–19:58）**：临时 `DSH_HOME` + 临时 profile + 独立 Web host；真实 `/compact` 两次均无错误，下一次 pre-step 同时注入压缩恢复通知（`working.key_info`）与项目上下文目录（不含 SOP 正文）；`workingDirectory.set` 切到 wsB 后只召回 global L2，`memex_project` 抛 `WORKSPACE_SCOPE_CHANGED`；返回 wsA 后项目目录与 global+project 召回恢复。
 - **桌面 host 实机 live（2026-12-27 20:54）**：在启用后的真实桌面 profile/host 上，用临时 `dataDir` 与测试驱动会话执行 14 项检查，**全部通过**：`compactionSuccess`、`restoreNoticeAfterCompaction`、`projectDirectoryAfterCompaction`、`restoreAndProjectSamePreStep`、`projectDirectoryNeverContainsSopBody`、`workspaceRootChangeToWsB`、`scopeMismatchNoticeAfterWsB`、`relatedRecallAfterWsB`、`relatedRecallHasGlobal`、`relatedRecallExcludesProject`、`workspaceScopeChangedToolError`、`returnedWorkspaceRootToWsA`、`workingKeyInfoPersisted`、`sessionScopePinned`。测试后 helper、profile patch 与生产 `dataDir` 已还原。
+- **DSH 0.4.0-rc.1 桌面 profile live（2026-12-29）**：在运行中的桌面 profile 重新加载 `dsh-memex@0.3.2` 后，`list_plugins` 显示 `include:memex` 为 `active`；`memex_status` 正常返回当前 store 状态，`memex-memory` skill 进入可用技能目录，自动召回块恢复注入。本轮 0.4 验证覆盖加载、工具调用与召回注入，未重跑压缩/切目录全链路的 0.4 live（该链路的最近完整实机结果仍为 2026-12-27 的 0.3.0 记录）。
 - 隔离 live 期间发现并修复 `54f5b83`：真实 DSH `user/message` 事件把消息直接放在 `event.data` 且注入上下文排在用户提示之后，旧 `latestUserTexts` 误取注入文本/读不到消息，导致按需召回不触发；修复后 31/31 测试通过。
 
 ## 3. LoCoMo 全量检索基准（n=1,976）
@@ -50,6 +52,6 @@
 
 ## 5. 测试与环境说明
 
-- 测试环境：Windows · Node `v22.19.0` · DSH `^0.3.0-rc.2`（实测 `0.3.0-rc.2`）。
+- 测试环境：Windows · Node `v22.19.0`（隔离测试）与 DSH 内置 Node `24.22.3`（桌面 profile）；DSH 兼容基线 `0.3.0-rc.2`，本轮兼容更新已在 `0.4.0-rc.1` 验证。
 - 隔离 live 与桌面 live 均使用临时测试 `dataDir`/测试驱动会话，不写入生产记忆；测试后已清理。
 - 基准使用独立临时 `dataDir`，每个样本跑完删除；LoCoMo 原始数据与内部测试记录不随插件发布包分发。

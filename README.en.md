@@ -4,13 +4,15 @@
 
 > A long-term memory and self-evolution plugin for DeepSeek Harness
 
-**Current version: v0.3.1** · Compatible with DSH `^0.3.0-rc.2` · MIT License
+**Current version: v0.3.2** · Compatible with DSH `>=0.3.0-rc.2 <0.4.0-0 || ^0.4.0-rc.1` · MIT License
 
 Memex keeps DSH agents from starting from zero. It distills genuinely reusable experience from a task, persists it as long-term memory when verifiable evidence supports it, and brings it back in later sessions. It is not a chat transcript: it is a layered memory system with budgets and auditing.
 
 > **0.3.0 theme: context reliability.** Adds post-compaction restore, pinned session scope, a project L1/SOP directory, matched snippets, skill discipline, and a local-only gate, and fixes on-demand recall for real DSH message shapes. It has passed 31 isolated test files, isolated real-DSH live validation, and live validation on the desktop host.
 
 > **0.3.1 threshold update:** based on 0.3.0's `recall-trace.jsonl` (67 records), the default `recallMinScore` changed from 3 to **14**, filtering generic-word false recalls (such as “测试”) while keeping relevant ones; see [CHANGELOG.md](CHANGELOG.md) and [docs/RECALL_AND_DREAMING.en.md](docs/RECALL_AND_DREAMING.en.md).
+
+> **0.3.2 compatibility update:** supports DSH 0.4.0-rc.1 while retaining DSH 0.3.x support. Memory recall, writes, and runtime behavior are unchanged. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Why Memex
 
@@ -78,7 +80,7 @@ Memory does not grow automatically: only content that is **verified through tool
 
 ### Requirements
 
-- DSH `^0.3.0-rc.2` (tested with `0.3.0-rc.2`)
+- DSH `>=0.3.0-rc.2 <0.4.0-0 || ^0.4.0-rc.1` (tested with `0.3.0-rc.2` and `0.4.0-rc.1`)
 - Node.js `>=22.19.0` (provided by the DSH runtime)
 - No external memory service or network required
 
@@ -166,7 +168,7 @@ See [INSTALL.md §4](INSTALL.md#4-配置) for the full grouped configuration tab
 
 ## Version
 
-Current version **0.3.1**. 0.3.1 changes the default `recallMinScore` from 3 to 14 based on 0.3.0's recall diagnostics; compared with 0.2.6, 0.3.0 focuses on context reliability (A1–A6) and fixes on-demand recall for real DSH user message shapes; 0.2.x already provides the L2 catalog, on-demand automatic recall, provenance/recall log and diagnostic trace, Dreaming consolidation, evidence/guards, the memory panel, reminders, MCP, and GA import/export. See [CHANGELOG.md](CHANGELOG.md) for earlier history (Chinese).
+Current version **0.3.2**. 0.3.2 extends DSH compatibility to 0.4.0-rc.1 while retaining 0.3.x support. 0.3.1 changes the default `recallMinScore` from 3 to 14 based on 0.3.0's recall diagnostics; compared with 0.2.6, 0.3.0 focuses on context reliability (A1–A6) and fixes on-demand recall for real DSH user message shapes; 0.2.x already provides the L2 catalog, on-demand automatic recall, provenance/recall log and diagnostic trace, Dreaming consolidation, evidence/guards, the memory panel, reminders, MCP, and GA import/export. See [CHANGELOG.md](CHANGELOG.md) for earlier history (Chinese).
 
 ## Docs and feedback
 

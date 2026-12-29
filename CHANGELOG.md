@@ -1,5 +1,11 @@
 # 变更记录
 
+## 0.3.2 — 2026-12-29（DSH 0.4 兼容）
+
+- 适配 DSH `0.4.0-rc.1`：将 `engines.dsh` 与 `@deepseek-ai/dsh-llm` / `@deepseek-ai/dsh-tools` 的 host peer 范围扩为 `>=0.3.0-rc.2 <0.4.0-0 || ^0.4.0-rc.1`，保留原有 DSH 0.3.x 支持。
+- 核对 DSH 0.4 升级指南：`ctx.agents`、Timer 服务、LLM 类型声明和事件参数等 0.4 变更未改变本插件的运行时调用方式；本次为兼容声明与验证更新，不改变记忆检索、写入或存储逻辑。
+- 验证：隔离测试 31/31 通过；在 DSH `0.4.0-rc.1` 上重新加载并验证插件行、工具与事件注册。
+
 ## 0.3.1 — 2026-12-28（召回阈值调整：`recallMinScore` 3 → 14）
 
 - **依据**：`recall-trace.jsonl` 67 条（2026-12-27 16:00–2026-12-28 19:35，3 个会话；`injected` 9、`below_threshold` 7、`no_selection` 51）与 `meta.recallLog` 20 条。全部快照为 `minScore=3,maxItems=3,maxPerTurn=2,maxChars=600,contextChars=2000`。

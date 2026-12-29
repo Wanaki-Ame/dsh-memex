@@ -23,7 +23,11 @@ const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
 check(nodeAtLeast('22.19.0'), `Node ${process.versions.node} is below 22.19.0`)
 check(pkg.name === 'dsh-memex', `unexpected package name: ${pkg.name}`)
 check(pkg.type === 'module', 'package.json type must be module')
-check(pkg.engines?.dsh === '^0.3.0-rc.2', 'engines.dsh must match the tested DSH 0.3.x line')
+const dshRange = '>=0.3.0-rc.2 <0.4.0-0 || ^0.4.0-rc.1'
+check(pkg.engines?.dsh === dshRange, `engines.dsh must be ${dshRange}`)
+for (const dep of ['@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-tools']) {
+  check(pkg.peerDependencies?.[dep] === dshRange, `${dep} peer range must be ${dshRange}`)
+}
 check(pkg.dsh?.bundle?.patch === './cordis.patch.yml', 'missing dsh.bundle.patch')
 check(pkg.exports?.['.'] === './index.js', 'missing . export')
 check(pkg.files?.includes('index.js') && pkg.files?.includes('lib'), 'files must include runtime files')
